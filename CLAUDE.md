@@ -79,6 +79,15 @@ An original browser combat flight sim in three.js, in the spirit of 2000s flight
 - The start screen shows a build label under the title; change it when a release needs to be told apart from a cached page.
 - Also in place: strong wheel brakes (B), pause and audio suspend on window blur (P to continue), rearm after landing, enemy AI waves.
 
+## Modes, missions and saves
+
+- The start screen has two tabs. Arcade is the endless waves with any plane (`game.mode` 'arcade'). Missions is a fixed list flown in order (`game.mode` 'mission', runtime state in `game.m`). The controls list is folded away under "Controls".
+- `MISSIONS` entries are `{ id, name, plane, start, brief, setup(m), update(m, dt) }`. `startMission(id)` resets the world and calls `setup`; `missionUpdate` runs `update` each step while `game.state` is 'play'; `missionEnd(m, win, text)` sets 'won' or 'failed'. Enter retries, or goes to the next mission after a win. `m.objective`, `m.progress` and `m.nav` (with `m.navLabel`) drive the HUD line, bar and waypoint diamond.
+- Progress is saved in localStorage `flightProgress1` as `{ done: { id: { best } } }` (best time in seconds). A mission unlocks when the one before it is done. Nothing is saved mid-mission.
+- Friendly aircraft are `friends` (`new Aircraft(spec, false, true)`): normal paint, blue HUD box, stepped and hit like any aircraft, flown by `f.auto(f, dt)`. `gentleFly` banks toward a heading and holds a height; `cruiseFly` and `flyDir` steer along a direction; `formFly` holds a slot on a leader. Enemies can be given `ai.target` (attack that aircraft instead of the player), `ai.form` (hold formation on a leader until within 2600 m of the target) and `ai.tricks` (adds barrel and split states when threatened).
+- The four missions, from the owner's ideas: `solo` (Spitfire: take off, three circuit markers, land and stop), `tail` (Hawk: hold 120 to 600 m behind a gently turning friendly with the nose on him for 40 s; hitting him fails), `ambush` (Hawk: the leader takes off by autopilot and flies `valleyRoute()`; a bandit with `ai.target` on the leader spawns 60 percent of the way along; the leader is killed by script if the bandit has not done it within 22 s; then kill the bandit), `pair` (Hawk against two Hawks with `tricks`, the wingman in formation; guns only).
+- Mission scripted checks: `solo` phase logic and saving verified by moving the player between markers, not by flying it. `tail`: a sloppy scripted pilot passes in 60 to 86 s, the friendly's bank stays under 50 degrees; the scripted pilot sometimes collides with him. `ambush`: leader airborne at 27 s, lowest 164 m above ground on the route, ambush at 110 s, leader down at 125 s; the fight afterwards was not completed by the scripted pilot. `pair`: wingman holds 50 to 75 m from the leader, a glued attacker makes the leader barrel and valley-run for 90 s without crashing, the scripted pilot wins in 33 to 51 s taking 0 to 84 damage, so it may be too easy. None hand-flown.
+
 ## Known gaps
 
 - Frame rate on modest machines is unmeasured (about 1.5M triangles).
@@ -88,5 +97,5 @@ An original browser combat flight sim in three.js, in the spirit of 2000s flight
 ## Open ideas (none started, owner has not chosen)
 
 - Per-component damage
-- Mission system
+- More missions (ground targets, escort, missiles; none exist yet)
 - Side-by-side comparison against JSBSim's F-16 flight model

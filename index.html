@@ -14,17 +14,21 @@
   #tune small { display: block; color: #8fa89a; }
   #tune input { width: 100%; accent-color: #7dff9a; }
   #tune button { margin-top: 10px; font: inherit; color: #d8f5dc; background: rgba(0, 0, 0, 0.4); border: 1px solid #5fdc7a; padding: 4px 8px; cursor: pointer; }
-  #planes, #modes { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
-  #modes button { flex: 1; padding: 7px 10px; font: inherit; font-size: 13px; color: #8fa89a; background: rgba(0, 0, 0, 0.4); border: 1px solid #3c6b49; cursor: pointer; }
-  #modes button.on { color: #0b1a10; background: #7dff9a; border-color: #7dff9a; }
-  #planes button { flex: 1 1 30%; text-align: left; padding: 12px 14px; font: inherit; font-size: 13px; line-height: 1.5; color: #d8f5dc; background: rgba(0, 0, 0, 0.4); border: 1px solid #5fdc7a; cursor: pointer; }
-  #planes button:hover { background: rgba(95, 220, 122, 0.18); }
-  #planes b { display: block; color: #7dff9a; font-size: 15px; margin-bottom: 4px; }
-  #start .box { max-width: 560px; padding: 28px 36px; border: 1px solid #5fdc7a; background: rgba(0, 0, 0, 0.45); }
+  #planes, #modes, #tabs { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+  #missionList { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  #modes button, #tabs button { flex: 1; padding: 7px 10px; font: inherit; font-size: 13px; color: #8fa89a; background: rgba(0, 0, 0, 0.4); border: 1px solid #3c6b49; cursor: pointer; }
+  #modes button.on, #tabs button.on { color: #0b1a10; background: #7dff9a; border-color: #7dff9a; }
+  #planes button, #missionList button { flex: 1 1 30%; text-align: left; padding: 12px 14px; font: inherit; font-size: 13px; line-height: 1.5; color: #d8f5dc; background: rgba(0, 0, 0, 0.4); border: 1px solid #5fdc7a; cursor: pointer; }
+  #planes button:hover, #missionList button:hover:not(:disabled) { background: rgba(95, 220, 122, 0.18); }
+  #missionList button:disabled { opacity: 0.4; cursor: default; }
+  #missionList small { float: right; color: #ffe27a; }
+  #planes b, #missionList b { display: block; color: #7dff9a; font-size: 15px; margin-bottom: 4px; }
+  #start .box { max-height: 94vh; overflow-y: auto; box-sizing: border-box; max-width: 560px; padding: 28px 36px; border: 1px solid #5fdc7a; background: rgba(0, 0, 0, 0.45); }
   #start h1 { margin: 0 0 14px; font-size: 22px; letter-spacing: 3px; color: #7dff9a; }
   #start table { border-collapse: collapse; font-size: 14px; line-height: 1.7; }
   #start td:first-child { color: #7dff9a; padding-right: 22px; white-space: nowrap; }
   #start p { font-size: 14px; margin: 16px 0 0; }
+  #controls { margin-top: 18px; } #controls summary { cursor: pointer; color: #7dff9a; font-size: 14px; }
 </style>
 <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }</script>
 </head>
@@ -33,7 +37,18 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 15 Dec · hawk</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 15 Dec · missions</div>
+  <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button></div>
+  <div id="arcade">
+    <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
+    <div id="modes"><button data-mode="runway" class="on">Start on the runway</button><button data-mode="air">Start in the air</button></div>
+    <div id="planes"></div>
+  </div>
+  <div id="missions" style="display:none">
+    <p style="color:#7dff9a">Fly them in order. Progress is saved in this browser.</p>
+    <div id="missionList"></div>
+  </div>
+  <details id="controls"><summary>Controls</summary>
   <table>
     <tr><td>S / W &nbsp;or&nbsp; ↓ / ↑</td><td>pull up / push down</td></tr>
     <tr><td>A / D &nbsp;or&nbsp; ← / →</td><td>roll</td></tr>
@@ -49,9 +64,7 @@
     <tr><td>P, M, Enter</td><td>pause, mute, restart</td></tr>
   </table>
   <p>Gamepad: left stick flies, right stick X is rudder, RT fires, X missile, LT flares, RB/LB throttle.</p>
-  <p style="color:#7dff9a">Pick an aircraft to fly. N returns here.</p>
-  <div id="modes"><button data-mode="runway" class="on">Start on the runway</button><button data-mode="air">Start in the air</button></div>
-  <div id="planes"></div>
+  </details>
 </div></div>
 
 <div id="tune"><b>FEEL SETTINGS</b> <span style="color:#8fa89a">(T to hide)</span><div id="tuneRows"></div>
@@ -842,8 +855,8 @@ const _vb = new V3(), _vl = new V3(), _F = new V3(), _T = new V3(), _f = new V3(
 const _gh = new V3(), _wp = new V3(), _wv = new V3(), _wf = new V3();
 
 class Aircraft {
-  constructor(spec, isPlayer) {
-    this.isPlayer = isPlayer;
+  constructor(spec, isPlayer, friendly = false) {
+    this.isPlayer = isPlayer; this.friendly = friendly;
     this.pos = new V3(); this.vel = new V3(); this.quat = new THREE.Quaternion(); this.angVel = new V3();
     this.ctrl = { pitch: 0, roll: 0, yaw: 0, throttle: 0.8, brake: 0, fire: false, missile: false, flare: false };
     this.stick = { pitch: 0, roll: 0, yaw: 0 }; this.yawSlow = 0; this.acc = new V3();
@@ -851,13 +864,13 @@ class Aircraft {
   }
   setSpec(spec) {
     if (this.mesh) scene.remove(this.mesh);
-    this.spec = spec; this.mesh = makeModel(spec, !this.isPlayer);
+    this.spec = spec; this.mesh = makeModel(spec, !this.isPlayer && !this.friendly);
     this.reset();
   }
   reset() {
     this.angVel.set(0, 0, 0); this.trim = 0; this.elev = 0; this.gustT = Math.random() * 100; this.thump = 0; this.thr = 0.8; this.hp = this.spec.hp; this.ammo = this.spec.gun.rounds; this.gunCd = 0;
     // Enemies carry fewer missiles and flares than the player, and no rockets.
-    const st = this.spec.stores; this.msl = this.isPlayer ? st.n : st.type === 'ir' ? 2 : 0; this.flares = this.isPlayer ? this.spec.flares : Math.min(8, this.spec.flares);
+    const st = this.spec.stores; this.msl = this.isPlayer ? st.n : st.type === 'ir' && !this.friendly ? 2 : 0; this.flares = this.isPlayer ? this.spec.flares : Math.min(8, this.spec.flares);
     this.mslCd = 0; this.flareCd = 0; this.lockT = 0; this.lockTgt = null; this.inbound = null;
     this.alive = true; this.dying = false; this.gone = false; this.deadT = 0;
     this.alpha = 0; this.g = 1; this.speed = 0; this.mach = 0; this.smokeT = 0;
@@ -1209,34 +1222,37 @@ const sound = {
 
 // ───────────────────────── game state ─────────────────────────
 const player = new Aircraft(PLANES.f16, true);
-const enemies = [];
-const game = { startMode: 'runway', airborne: false, needsService: false, state: 'menu', paused: false, wave: 0, kills: 0, waveT: 0, msg: '', msgT: 0, hitFlash: 0, shake: 0, gDim: 0, cockpit: false, camLock: false, chatT: -99, toneT: 0, time: 0 };
+const enemies = [], friends = [];
+const game = { mode: 'arcade', m: null, startMode: 'runway', airborne: false, needsService: false, state: 'menu', paused: false, wave: 0, kills: 0, waveT: 0, msg: '', msgT: 0, hitFlash: 0, shake: 0, gDim: 0, cockpit: false, camLock: false, chatT: -99, toneT: 0, time: 0 };
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3();
 const UP = new V3(0, 1, 0);
 const _m4 = new THREE.Matrix4();
 
 function say(text, t = 3) { game.msg = text; game.msgT = t; }
 
-function resetGame() {
-  for (const e of enemies) { scene.remove(e.mesh); if (e.shadow) scene.remove(e.shadow); }
-  enemies.length = 0; bullets.length = 0; particles.length = 0; flares.length = 0;
+function resetGame(startMode = game.startMode) {
+  for (const e of [...enemies, ...friends]) { scene.remove(e.mesh); if (e.shadow) scene.remove(e.shadow); }
+  enemies.length = 0; friends.length = 0; bullets.length = 0; particles.length = 0; flares.length = 0;
   for (const m of missiles) if (m.mesh) { scene.remove(m.mesh); mslPool.push(m.mesh); }
   missiles.length = 0;
   player.reset();
   player.quat.identity();
-  if (game.startMode === 'runway') {
+  if (startMode === 'runway') {
     player.pos.set(AIRFIELD.x, AIRFIELD.h - player.spec.gear.main[1] - 0.2, AIRFIELD.z + AIRFIELD.len / 2 - 200); player.vel.set(0, 0, 0);
     player.ctrl.throttle = 0; player.thr = 0; player.gearDown = true; player.gear = 1;
     say(`Shift: power.  Pull back at ${Math.round(player.spec.vStall * 1.944 * 1.15 / 5) * 5} kt.  G: gear up`, 10);
   } else {
     player.pos.set(AIRFIELD.x, AIRFIELD.h + 1600, AIRFIELD.z + 7000); player.vel.set(0, 0, -player.spec.cruise);
     player.ctrl.throttle = 0.8;
-    say('Bandits inbound', 3);
+    if (game.mode === 'arcade') say('Bandits inbound', 3);
   }
   camQ.copy(player.quat); camQ1.copy(player.quat); camVel.copy(player.vel);
-  Object.assign(game, { state: 'play', wave: 0, kills: 0, waveT: 2.5, hitFlash: 0, shake: 0, airborne: game.startMode !== 'runway', needsService: game.startMode !== 'runway' });
+  Object.assign(game, { state: 'play', wave: 0, kills: 0, waveT: 2.5, hitFlash: 0, shake: 0, airborne: startMode !== 'runway', needsService: startMode !== 'runway' });
 }
 
+// nerve: the share of damage a pilot takes before he panics. boomer: slashes through and extends instead of turning.
+const newAI = (skill, i = 0) => ({ skill, nerve: 0.3 + Math.random() * 0.45, boomer: Math.random() < 0.4, side: i % 2 ? 1 : -1,
+  state: 'attack', stateT: 0, threatT: 0, freezeT: 0, flipT: 0, seenT: 0, lockT: 0, panicked: false, jink: new V3(), jinkT: 0, noise: new V3(), burst: 0 });
 function spawnWave() {
   game.wave++;
   const n = Math.min(game.wave, 3);
@@ -1249,32 +1265,31 @@ function spawnWave() {
     e.quat.setFromRotationMatrix(_m4.lookAt(e.pos, player.pos, UP));
     e.fwd(e.vel).multiplyScalar(e.spec.cruise);
     e.ctrl.throttle = e.spec.maxThrottle;
-    // nerve: the share of damage a pilot takes before he panics. boomer: slashes through and extends instead of turning.
-    e.ai = { skill: Math.min(0.9, 0.5 + game.wave * 0.08 + Math.random() * 0.1), nerve: 0.3 + Math.random() * 0.45, boomer: Math.random() < 0.4, side: i % 2 ? 1 : -1,
-      state: 'attack', stateT: 0, threatT: 0, freezeT: 0, flipT: 0, seenT: 0, lockT: 0, panicked: false, jink: new V3(), jinkT: 0, noise: new V3(), burst: 0 };
+    e.ai = newAI(Math.min(0.9, 0.5 + game.wave * 0.08 + Math.random() * 0.1), i);
     enemies.push(e);
   }
   say(n === 1 ? `Wave ${game.wave}: one bandit, 12 o'clock` : `Wave ${game.wave}: ${n} bandits`, 3.5);
 }
 
+const overText = (what) => (game.mode === 'mission' ? `Mission failed: ${what.toLowerCase()}. Enter to try again, N for the menu` : `${what}. Press Enter to fly again`);
 function kill(ac) {
   if (!ac.alive) return;
   ac.alive = false; ac.dying = true; ac.deadT = 0; ac.hp = 0;
   ac.ctrl.roll = Math.random() < 0.5 ? -0.8 : 0.8; ac.ctrl.pitch = 0.25; ac.ctrl.fire = false;
   explosion(ac.pos, ac.vel, 0.7);
   sound.burst(160, 1.2, 0.9, 'lowpass');
-  if (ac.isPlayer) { game.state = 'dead'; say('You were shot down. Press Enter to fly again', 1e9); }
-  else { game.kills++; say('Splash one!', 2.5); }
+  if (ac.isPlayer) { game.state = 'dead'; say(overText('You were shot down'), 1e9); }
+  else if (!ac.friendly) { game.kills++; say('Splash one!', 2.5); }
 }
 function destroy(ac) {
   if (ac.gone) return;
   const wasAlive = ac.alive;
-  if (wasAlive) { ac.alive = false; ac.hp = 0; if (!ac.isPlayer) game.kills++; }
+  if (wasAlive) { ac.alive = false; ac.hp = 0; if (!ac.isPlayer && !ac.friendly) game.kills++; }
   ac.gone = true; ac.dying = false; ac.mesh.visible = false;
   explosion(ac.pos, _a.set(0, 20, 0), 1.6);
   sound.burst(110, 1.8, 1.0, 'lowpass');
-  if (ac.isPlayer) { game.state = 'dead'; say(wasAlive ? 'You crashed. Press Enter to fly again' : 'You were shot down. Press Enter to fly again', 1e9); game.shake = 1; }
-  else if (wasAlive) say('Bandit flew into the ground', 2.5);
+  if (ac.isPlayer) { if (game.state === 'play' || game.state === 'won') say(overText(wasAlive ? 'You crashed' : 'You were shot down'), 1e9); game.state = 'dead'; game.shake = 1; }
+  else if (wasAlive && !ac.friendly) say('Bandit flew into the ground', 2.5);
 }
 
 // ───────────────────────── input ─────────────────────────
@@ -1291,8 +1306,12 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyG') toggleGear();
   if (e.code === 'KeyP' && game.state !== 'menu') game.paused = !game.paused;
   if (e.code === 'KeyM') sound.muted = !sound.muted;
-  if (e.code === 'KeyN' && game.state !== 'menu') { game.state = 'menu'; game.paused = false; startEl.style.display = 'flex'; }
-  if (e.code === 'Enter' && game.state !== 'menu') { game.paused = false; resetGame(); }
+  if (e.code === 'KeyN' && game.state !== 'menu') { game.state = 'menu'; game.paused = false; buildMissionList(); startEl.style.display = 'flex'; }
+  if (e.code === 'Enter' && game.state !== 'menu') {
+    game.paused = false;
+    if (game.mode !== 'mission') resetGame();
+    else { const i = MISSIONS.indexOf(game.m.def); startMission(MISSIONS[game.state === 'won' && i + 1 < MISSIONS.length ? i + 1 : i].id); }
+  }
   if (/^Digit\d$/.test(e.code)) { const d = +e.code[5]; player.ctrl.throttle = d === 0 ? 1 : d / 10; }
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -1329,8 +1348,14 @@ const startEl = document.getElementById('start');
 function choose(id) {
   if (player.spec !== PLANES[id]) player.setSpec(PLANES[id]);
   startEl.style.display = 'none';
+  game.mode = 'arcade'; game.m = null;
   sound.init(); resetGame();
 }
+for (const tb of document.querySelectorAll('#tabs button')) tb.addEventListener('click', () => {
+  for (const o of document.querySelectorAll('#tabs button')) o.classList.toggle('on', o === tb);
+  document.getElementById('arcade').style.display = tb.dataset.tab === 'arcade' ? '' : 'none';
+  document.getElementById('missions').style.display = tb.dataset.tab === 'missions' ? '' : 'none';
+});
 for (const mb of document.querySelectorAll('#modes button')) mb.addEventListener('click', () => {
   game.startMode = mb.dataset.mode;
   for (const o of document.querySelectorAll('#modes button')) o.classList.toggle('on', o === mb);
@@ -1341,6 +1366,205 @@ for (const id in PLANES) {
   b.addEventListener('click', () => choose(id));
   document.getElementById('planes').appendChild(b);
 }
+
+// ───────────────────────── missions ─────────────────────────
+// Progress lives in the browser's local storage: which missions are done and the best time for each.
+const SAVE_KEY = 'flightProgress1';
+let progress = { done: {} };
+try { const sv = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (sv && sv.done) progress = sv; } catch (err) { console.warn('ignoring saved progress', err); }
+const saveProgress = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(progress)); } catch (err) { console.warn('could not save progress', err); } };
+const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const _m1 = new V3(), _m2 = new V3();
+const agl = (ac) => ac.pos.y - groundAt(ac.pos.x, ac.pos.z);
+const hdist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const fieldPt = (dx, dy, dz) => new V3(AIRFIELD.x + dx, AIRFIELD.h + dy, AIRFIELD.z + dz);
+
+function spawnFriend(spec, pos, vel) {
+  const f = new Aircraft(spec, false, true);
+  f.pos.copy(pos); f.vel.copy(vel);
+  if (vel.lengthSq() > 1) f.quat.setFromRotationMatrix(_m4.lookAt(ORIGIN, vel, UP));
+  f.ctrl.throttle = 0.8; friends.push(f);
+  return f;
+}
+function spawnEnemy(spec, pos, toward, skill, extra = {}) {
+  const e = new Aircraft(spec, false);
+  e.pos.copy(pos); e.quat.setFromRotationMatrix(_m4.lookAt(pos, toward, UP));
+  e.fwd(e.vel).multiplyScalar(spec.cruise); e.ctrl.throttle = spec.maxThrottle;
+  e.ai = Object.assign(newAI(skill, enemies.length), extra); enemies.push(e);
+  return e;
+}
+function missionEnd(m, win, text) {
+  if (game.state !== 'play') return;
+  if (win) {
+    game.state = 'won';
+    const old = progress.done[m.def.id], best = old ? Math.min(old.best, m.t) : m.t;
+    progress.done[m.def.id] = { best }; saveProgress();
+    const last = MISSIONS.indexOf(m.def) === MISSIONS.length - 1;
+    say(`${text}  Mission complete in ${mmss(m.t)}.  ${last ? 'That was the last one. N for the menu' : 'Enter for the next mission'}`, 1e9);
+  } else { game.state = 'failed'; say(`Mission failed: ${text}. Enter to try again, N for the menu`, 1e9); }
+  m.nav = null; m.progress = null; m.objective = '';
+}
+// Low ground strung together from the far end of the runway: a route a formation can follow along a valley floor.
+function valleyRoute(steps = 11, stride = 900) {
+  const pts = []; let x = AIRFIELD.x, z = AIRFIELD.z - AIRFIELD.len / 2 - 2500, hdg = 0;
+  for (let k = 0; k < steps; k++) {
+    let best = 1e9, bh = hdg;
+    for (const dh of [0, -0.26, 0.26, -0.52, 0.52, -0.8, 0.8]) {
+      const h = hdg + dh; let cost = Math.abs(dh) * 25, top = 0;
+      for (const r of [0.33, 0.66, 1]) { const g = groundAt(x + Math.sin(h) * stride * r, z - Math.cos(h) * stride * r); top = Math.max(top, g); cost += g < 1 ? 400 : g; }
+      // Looking a second stride ahead keeps it from walking into a dead end.
+      cost += 0.5 * groundAt(x + Math.sin(h) * stride * 2, z - Math.cos(h) * stride * 2);
+      if (Math.abs(h) > 1.9) cost += 300;   // never double back toward the airfield
+      if (cost < best) { best = cost; bh = h; }
+    }
+    hdg = bh; x += Math.sin(hdg) * stride; z -= Math.cos(hdg) * stride;
+    let top = 0; for (const [ox, oz] of [[0, 0], [300, 0], [-300, 0], [0, 300], [0, -300]]) top = Math.max(top, groundAt(x + ox, z + oz));
+    pts.push(new V3(x, top + 170, z));
+  }
+  return pts;
+}
+
+const MISSIONS = [
+  {
+    id: 'solo', name: 'First solo', plane: 'spitfire', start: 'runway',
+    brief: 'Take off, fly one circuit round the airfield and land again.',
+    setup(m) { m.pts = [fieldPt(2600, 350, -3800), fieldPt(2600, 350, 4200), fieldPt(0, 220, 4000)]; m.labels = ['TURN 1', 'DOWNWIND', 'FINAL']; m.k = -1; m.objective = 'Take off'; },
+    update(m) {
+      const p = player;
+      if (m.k < 0) { if (agl(p) > 60 && !p.onGround) { m.k = 0; say('Gear up with G, then follow the markers', 4); } }
+      else if (m.k < m.pts.length) {
+        m.nav = m.pts[m.k]; m.navLabel = m.labels[m.k]; m.objective = `Fly to ${m.labels[m.k].toLowerCase()}`;
+        if (hdist(p.pos, m.nav) < 600) { m.k++; if (m.k === m.pts.length) say('Gear down with G. Throttle back and land', 5); }
+      } else {
+        m.nav = null; m.objective = p.gearDown ? 'Land and stop on the runway' : 'Gear down (G), then land and stop on the runway';
+        if (p.onGround && p.speed < 1.5 && nearAirfield(p)) missionEnd(m, true, 'Down safely.');
+      }
+    },
+  },
+  {
+    id: 'tail', name: 'On his tail', plane: 'hawk', start: 'air',
+    brief: 'A friendly Hawk flies gentle turns. Stay close behind him with your nose on him for 40 seconds. Guns stay cold.',
+    setup(m) {
+      const f = spawnFriend(PLANES.hawk, _m1.copy(player.pos).addScaledVector(player.fwd(_m2), 500), _m2.copy(player.vel).multiplyScalar(0.85));
+      m.f = f; m.hdg = 0; m.rate = 0; m.segT = 4; m.alt = f.pos.y; m.on = 0; m.need = 40; m.lostT = 0;
+      f.auto = (ac, dt) => {
+        m.segT -= dt;
+        if (m.segT <= 0) { m.segT = 7 + Math.random() * 6; m.rate = [0, 0.05, -0.05, 0.085, -0.085][Math.floor(Math.random() * 5)]; m.alt = AIRFIELD.h + 1100 + Math.random() * 900; }
+        // Wandering too far from the airfield, he turns back toward it.
+        if (hdist(ac.pos, AIRFIELD) > 9000) { const want = Math.atan2(AIRFIELD.x - ac.pos.x, -(AIRFIELD.z - ac.pos.z)); let d = want - m.hdg; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) > 0.4) m.rate = Math.sign(d) * 0.085; }
+        m.hdg += m.rate * dt;
+        gentleFly(ac, m.hdg, m.alt, ac.spec.cruise * 0.8, 0.75, 400);
+      };
+      m.objective = 'Get behind the friendly Hawk';
+    },
+    update(m, dt) {
+      const p = player, f = m.f;
+      if (!f.alive) return missionEnd(m, false, f.hp <= 0 && m.hitByMe ? 'you shot down your friend' : 'the friendly aircraft was lost');
+      if (f.hp < f.spec.hp) { m.hitByMe = true; return missionEnd(m, false, 'you hit the friendly aircraft'); }
+      const to = _m1.copy(f.pos).sub(p.pos), d = to.length(); to.multiplyScalar(1 / d);
+      const behind = f.fwd(_m2).dot(to) > 0.5, onNose = p.fwd(_m2).dot(to) > 0.94, inRange = d > 120 && d < 600;
+      const ok = behind && onNose && inRange;
+      if (ok) m.on += dt;
+      m.lostT = d > 4000 ? m.lostT + dt : 0;
+      if (m.lostT > 15) return missionEnd(m, false, 'you lost him');
+      m.progress = m.on / m.need;
+      m.objective = ok ? `On his tail: ${Math.floor(m.on)} of ${m.need} s` : d >= 600 ? 'Close in: within 600 m' : d <= 120 ? 'Too close: drop back' : !behind ? 'Get behind him' : 'Put your nose on him';
+      if (m.on >= m.need) missionEnd(m, true, 'Nicely flown.');
+    },
+  },
+  {
+    id: 'ambush', name: 'Valley patrol', plane: 'hawk', start: 'runway',
+    brief: 'Take off after your leader and follow him along the valley. Keep your eyes open.',
+    setup(m) {
+      const f = spawnFriend(PLANES.hawk, _m1.set(player.pos.x + 14, AIRFIELD.h - PLANES.hawk.gear.main[1] - 0.2, player.pos.z - 160), _m2.set(0, 0, 0));
+      f.ctrl.throttle = 0; f.thr = 0; f.gearDown = true; f.gear = 1;
+      m.f = f; m.route = valleyRoute(); m.k = 0; m.phase = 'takeoff'; m.rollT = 2.5; m.ambushAt = Math.floor(m.route.length * 0.6);
+      f.auto = (ac, dt) => {
+        const c = ac.ctrl;
+        if (m.phase === 'takeoff') {
+          if ((m.rollT -= dt) > 0) { c.throttle = 0; c.brake = 1; return; }
+          const fw = ac.fwd(_m1);
+          c.throttle = 1; c.brake = 0; c.roll = clamp(_m2.set(1, 0, 0).applyQuaternion(ac.quat).y * 3, -1, 1); c.yaw = clamp(fw.x * 4 + (ac.pos.x - AIRFIELD.x - 14) * 0.02, -1, 1);
+          c.pitch = ac.speed > ac.spec.vStall * 1.2 ? 0.3 : 0;
+          if (agl(ac) > 45 && !ac.onGround) { ac.gearDown = false; m.phase = 'route'; }
+          return;
+        }
+        const wp = m.route[Math.min(m.k, m.route.length - 1)];
+        if (hdist(ac.pos, wp) < 450 && m.k < m.route.length) m.k++;
+        // He flies slowly so that a wingman who took off behind him can catch up, and slower still if left behind.
+        const gap = ac.pos.distanceTo(player.pos), v = ac.spec.cruise * (gap > 900 ? 0.5 : 0.62);
+        gentleFly(ac, Math.atan2(wp.x - ac.pos.x, -(wp.z - ac.pos.z)) + (m.k >= m.route.length ? 0.5 : 0), wp.y, v, 0.9, 110);
+      };
+      m.objective = 'Take off after your leader';
+    },
+    update(m, dt) {
+      const p = player, f = m.f, gap = f.pos.distanceTo(p.pos);
+      if (m.phase === 'takeoff' || m.phase === 'route') {
+        if (!f.alive) return missionEnd(m, false, 'your leader was lost before the patrol was over');
+        if (f.hp < f.spec.hp) return missionEnd(m, false, 'you hit your leader');
+        m.nav = null;
+        m.objective = p.onGround ? 'Take off after your leader' : gap > 700 ? `Catch up with your leader: ${(gap / 1000).toFixed(1)} km` : 'Stay with your leader through the valley';
+        if (m.phase === 'route' && !p.onGround && gap > 1500) chatter('Leader: close it up, I am throttling back');
+        if (m.phase === 'route' && (m.k >= m.route.length - 1 || (m.k >= m.ambushAt && gap < 1300 && !p.onGround))) {
+          m.phase = 'ambush'; m.ambT = 0; m.nearT = 0;
+          const ff = f.fwd(_m1), pos = _m2.copy(f.pos).addScaledVector(ff, -1900); pos.x += -ff.z * 500; pos.z += ff.x * 500; pos.y += 650;
+          m.bandit = spawnEnemy(PLANES.hawk, pos, f.pos, 0.85, { target: f, nerve: 0.8, boomer: false });
+          say('Leader: BANDIT! Six o\'clock high! Break!', 4);
+        }
+      } else if (m.phase === 'ambush') {
+        const b = m.bandit; m.ambT += dt;
+        if (b.alive && f.alive && b.pos.distanceTo(f.pos) < 650) m.nearT += dt;
+        // The leader always goes down: that is the story. If the bandit has not managed it himself, it happens anyway.
+        if (f.alive && (m.nearT > 2.5 || m.ambT > 22)) { f.hp = 0; kill(f); }
+        if (!f.alive) { m.phase = 'fight'; b.ai.target = null; say('Leader is hit, he is going down. Get that bandit!', 5); }
+        m.objective = 'Bandit attacking your leader';
+        if (!b.alive) missionEnd(m, true, 'Bandit down, and you saved your leader.');
+      } else {
+        m.objective = 'Shoot down the bandit';
+        if (!m.bandit.alive) missionEnd(m, true, 'Bandit down.');
+      }
+    },
+  },
+  {
+    id: 'pair', name: 'The pair', plane: 'hawk', start: 'air',
+    brief: 'Two aces who fly as one, guns only. They hold formation, corkscrew and dive out of your sights, and cover each other. Shoot both down.',
+    setup(m) {
+      const fw = player.fwd(_m1), at = _m2.copy(player.pos).addScaledVector(fw, 6500); at.y = Math.max(at.y, groundAt(at.x, at.z) + 900);
+      const lead = spawnEnemy(PLANES.hawk, at, player.pos, 0.85, { tricks: true, nerve: 0.75, boomer: false });
+      at.x += 60; at.z += 60; at.y += 10;
+      const wing = spawnEnemy(PLANES.hawk, at, player.pos, 0.85, { tricks: true, nerve: 0.75, boomer: true, form: { lead, off: [45, 8, 40] } });
+      // If the leader falls, the wingman fights on alone; while both live, the wingman's slot is on the leader's wing.
+      m.pair = [lead, wing]; m.objective = 'Shoot down both aces';
+    },
+    update(m) {
+      const left = m.pair.filter((e) => e.alive).length;
+      m.objective = left === 2 ? 'Shoot down both aces' : 'One left';
+      if (left === 0) missionEnd(m, true, 'Both aces down.');
+    },
+  },
+];
+function startMission(id) {
+  const def = MISSIONS.find((d) => d.id === id);
+  if (player.spec !== PLANES[def.plane]) player.setSpec(PLANES[def.plane]);
+  startEl.style.display = 'none';
+  game.mode = 'mission'; game.m = null;
+  sound.init(); resetGame(def.start);
+  const m = { def, t: 0, objective: '', progress: null, nav: null, navLabel: '' };
+  def.setup(m); game.m = m;
+  say(`${def.name}: ${def.brief}`, 7);
+}
+function missionUpdate(dt) { const m = game.m; m.t += dt; m.def.update(m, dt); }
+function buildMissionList() {
+  const list = document.getElementById('missionList'); list.innerHTML = '';
+  MISSIONS.forEach((def, i) => {
+    const done = progress.done[def.id], open = i === 0 || !!progress.done[MISSIONS[i - 1].id], b = document.createElement('button');
+    b.disabled = !open;
+    b.innerHTML = `<small>${done ? 'done · best ' + mmss(done.best) : open ? 'ready' : 'locked'}</small><b>${i + 1}. ${def.name} <span style="color:#8fa89a;font-weight:normal">· ${PLANES[def.plane].name}</span></b>${def.brief}`;
+    b.addEventListener('click', () => startMission(def.id));
+    list.appendChild(b);
+  });
+}
+buildMissionList();
 
 function toggleGear() {
   if (game.state !== 'play' || !player.alive) return;
@@ -1415,9 +1639,54 @@ function chatter(text) { if (game.msgT <= 0 && game.time - game.chatT > 6) { say
 // Each enemy pilot is in one of a few moods. attack: hunt the player. break: hard turns and reversals with the
 // player behind. valley: dive for low ground and run along it. zoom: trade speed for height. extend: open the
 // range after a pass, then come back. flee: a pilot whose nerve has gone, running low and away.
+const _t1 = new V3(), _t2 = new V3(), _t3 = new V3();
+// Point an aircraft along `dir` the way the enemy pilots do, but level the wings when it is nearly there.
+function flyDir(ac, dir, maxPull = 0.7) {
+  const c = ac.ctrl, d = _t2.copy(dir).normalize().applyQuaternion(_dq.copy(ac.quat).invert()), off = Math.acos(clamp(-d.z, -1, 1));
+  if (off < 0.15) {
+    const bank = -_t3.set(1, 0, 0).applyQuaternion(ac.quat).y;
+    c.roll = clamp(d.x * 5 - bank * 2, -1, 1); c.pitch = clamp(d.y * 12, -1, 1); c.yaw = clamp(d.x * 6, -1, 1);
+  } else {
+    const rollErr = Math.atan2(d.x, d.y);
+    c.roll = clamp(rollErr * 2.5, -1, 1); c.yaw = 0;
+    c.pitch = clamp(off * 4, 0, 1) * Math.max(0, Math.cos(rollErr)) ** 2;
+  }
+  c.pitch = Math.min(c.pitch, maxPull, (ac.spec.alphaLim + 0.04 - ac.alpha) * 12);
+}
+// Fly toward `dir` at a target speed, climbing away from any ground that gets close.
+function cruiseFly(ac, dir, vTarget, floor = 150, maxPull = 0.6) {
+  const h0 = groundAt(ac.pos.x, ac.pos.z), h3 = groundAt(ac.pos.x + ac.vel.x * 3, ac.pos.z + ac.vel.z * 3);
+  const clearance = Math.min(ac.pos.y - h0, ac.pos.y + ac.vel.y * 3 - h3);
+  if (clearance < floor) { dir.set(ac.vel.x, 0, ac.vel.z).normalize(); dir.y = clearance < floor * 0.5 ? 1.5 : 0.6; maxPull = 1; }
+  flyDir(ac, dir, maxPull);
+  ac.ctrl.throttle = clamp(0.6 + (vTarget - ac.speed) * 0.06, 0.05, ac.spec.maxThrottle); ac.ctrl.brake = ac.speed > vTarget + 25 ? 1 : 0;
+}
+// Airliner-style flying for friendly aircraft: bank gently toward a compass heading and hold a height.
+function gentleFly(ac, hdg, alt, vTarget, maxBank = 0.7, floor = 150) {
+  const c = ac.ctrl, fw = ac.fwd(_t1), now = Math.atan2(fw.x, -fw.z);
+  let he = hdg - now; he = Math.atan2(Math.sin(he), Math.cos(he));
+  const bank = -_t3.set(1, 0, 0).applyQuaternion(ac.quat).y, bankT = clamp(he * 1.6, -maxBank, maxBank), cosB = Math.max(0.4, Math.cos(Math.asin(clamp(bank, -1, 1))));
+  const h0 = groundAt(ac.pos.x, ac.pos.z), h3 = groundAt(ac.pos.x + ac.vel.x * 3, ac.pos.z + ac.vel.z * 3), h6 = groundAt(ac.pos.x + ac.vel.x * 6, ac.pos.z + ac.vel.z * 6);
+  const need = Math.max(alt, h0 + floor, h3 + floor, h6 + floor);
+  const vsT = clamp((need - ac.pos.y) / 4, -10, 25);
+  c.roll = clamp((bankT - bank) * 2.5, -1, 1); c.yaw = 0;
+  c.pitch = clamp((1 / cosB - 1) / (ac.spec.limits.g - 1) + (vsT - ac.vel.y) * 0.03, -0.4, 0.7);
+  c.pitch = Math.min(c.pitch, (ac.spec.alphaLim + 0.04 - ac.alpha) * 12);
+  c.throttle = clamp(0.6 + (vTarget - ac.speed) * 0.06, 0.05, ac.spec.maxThrottle); c.brake = ac.speed > vTarget + 25 ? 1 : 0;
+}
+// Hold a position relative to a leader: `off` is metres right, up and behind him.
+function formFly(ac, lead, off) {
+  const lf = _t1.set(lead.vel.x, 0, lead.vel.z).normalize();
+  const slot = _t3.copy(lead.pos).addScaledVector(lf, -off[2]).addScaledVector(_t2.set(-lf.z, 0, lf.x), off[0]); slot.y += off[1];
+  const err = slot.sub(ac.pos).addScaledVector(lead.vel, 1).addScaledVector(ac.vel, -1), along = err.dot(lf);
+  const dir = _t1.copy(lead.vel).normalize().addScaledVector(err, 1 / 500);
+  cruiseFly(ac, dir, lead.speed + clamp(along * 0.15, -30, 40), 120, 0.8);
+}
 function aiUpdate(e, dt) {
-  const c = e.ctrl, ai = e.ai, p = player;
+  const c = e.ctrl, ai = e.ai, p = ai.target && ai.target.alive ? ai.target : player;
   if (ai.drone) return;   // test hook: leave the controls alone
+  // A wingman holds station on his leader until the fight is close, and rejoins when it opens out again.
+  if (ai.form && ai.form.lead.alive && !e.inbound && e.pos.distanceTo(p.pos) > 2600) { formFly(e, ai.form.lead, ai.form.off); c.fire = false; c.missile = false; c.flare = false; return; }
   const fwd = e.fwd(_a), toP = _b.copy(p.pos).sub(e.pos), dist = toP.length();
   toP.multiplyScalar(1 / Math.max(dist, 1));
   const dir = _c;
@@ -1434,8 +1703,11 @@ function aiUpdate(e, dt) {
   ai.stateT -= dt; ai.freezeT -= dt;
   if (ai.state === 'attack') {
     if (ai.threatT > (panic ? 0.15 : 0.5)) {
-      const r = Math.random();
-      if (panic || r < 0.45) { ai.state = 'valley'; ai.stateT = 10 + Math.random() * 6; chatter('Bandit diving for the valley'); }
+      const r = Math.random(), high = e.pos.y - groundAt(e.pos.x, e.pos.z) > 1200;
+      // Display-team tricks for pilots who have them: a corkscrew that is hard to track, or rolling over and pulling through.
+      if (ai.tricks && !panic && r < 0.4) { ai.state = 'barrel'; ai.stateT = 3.5 + Math.random() * 2; }
+      else if (ai.tricks && !panic && r < 0.6 && high) { ai.state = 'split'; ai.stateT = 2.6; }
+      else if (panic || r < 0.45) { ai.state = 'valley'; ai.stateT = 10 + Math.random() * 6; chatter('Bandit diving for the valley'); }
       else if (r < 0.65 && e.speed > p.speed + 15) { ai.state = 'zoom'; ai.stateT = 4; }
       else { ai.state = 'break'; ai.stateT = 5 + Math.random() * 3; ai.side = Math.random() < 0.5 ? -1 : 1; ai.flipT = 2 + Math.random() * 1.5; }
     }
@@ -1474,6 +1746,12 @@ function aiUpdate(e, dt) {
   } else if (ai.state === 'break') {
     if ((ai.flipT -= dt) <= 0) { ai.side = -ai.side; ai.flipT = 2 + Math.random() * 2; }
     dir.set(e.vel.x, 0, e.vel.z).normalize(); dir.addScaledVector(_d.set(-dir.z, 0, dir.x), ai.side * 3).normalize(); dir.y = ai.jink.y * 0.5;
+  } else if (ai.state === 'barrel') {
+    const ph = ai.stateT * 2.6;
+    dir.copy(e.vel).normalize(); _t1.set(-dir.z, 0, dir.x).normalize();
+    dir.addScaledVector(_t1, Math.cos(ph) * 0.9); dir.y += Math.sin(ph) * 0.9;
+  } else if (ai.state === 'split') {
+    dir.set(e.vel.x, 0, e.vel.z).normalize(); dir.y = -2.2;
   } else if (ai.state === 'zoom') {
     dir.set(fwd.x, 0, fwd.z).normalize(); dir.y = 0.9;
   } else if (ai.state === 'extend') {
@@ -1740,9 +2018,10 @@ function nearAirfield(ac) { return Math.abs(ac.pos.x - AIRFIELD.x) < 400 && Math
 
 function simulate(dt) {
   game.time += dt;
-  const all = [player, ...enemies];
+  const all = [player, ...enemies, ...friends];
   if (player.alive) readInput(dt);
   for (const e of enemies) if (e.alive) aiUpdate(e, dt);
+  for (const f of friends) if (f.alive && f.auto) f.auto(f, dt);
 
   const n = Math.max(1, Math.ceil(dt / STEP)), h = dt / n;
   for (let i = 0; i < n; i++) for (const ac of all) if (!ac.gone) ac.step(h);
@@ -1766,12 +2045,13 @@ function simulate(dt) {
   if (player.alive && Math.abs(player.g) > player.spec.limits.g * 0.65 && player.speed > 60) {
     for (const sx of [-player.spec.span / 2, player.spec.span / 2]) puff(_pp.set(sx, 0, 1).applyQuaternion(player.quat).add(player.pos), _pv.copy(player.vel).multiplyScalar(0.05), 0.5, 1.2, 3, 1, 1, 1, 0.35);
   }
-  for (const e of enemies) {
+  for (const e of [...enemies, ...friends]) {
     if (!e.gone && !player.gone && e.pos.distanceToSquared(player.pos) < 100) { destroy(e); destroy(player); }
   }
   updateBullets(dt, all); updateStores(dt, all); updateLock(dt);
 
-  if (game.state === 'play') {
+  if (game.mode === 'mission') { if (game.state === 'play' && game.m) missionUpdate(dt); }
+  else if (game.state === 'play') {
     const agl = player.pos.y - groundAt(player.pos.x, player.pos.z);
     if (!game.airborne && agl > 100) { game.airborne = true; game.needsService = true; game.waveT = Math.max(game.waveT, 4); }
     if (game.needsService && player.onGround && player.speed < 1.5 && nearAirfield(player)) {
@@ -1796,7 +2076,7 @@ function simulate(dt) {
 function buffetOf(ac) { return ac.alive ? smoothstep(ac.spec.alphaStall - 0.03, ac.spec.alphaStall + 0.06, Math.abs(ac.alpha)) * smoothstep(30, 70, ac.speed) : 0; }
 
 function updateCamera(dt) {
-  for (const ac of [player, ...enemies]) {
+  for (const ac of [player, ...enemies, ...friends]) {
     ac.mesh.position.copy(ac.pos); ac.mesh.quaternion.copy(ac.quat);
     // Gear swings on its pivots and tucks away at the end of its travel; flaps droop as it comes down.
     const ud = ac.mesh.userData, ease = smoothstep(0, 1, ac.gear), tuck = smoothstep(0, 0.15, ac.gear);
@@ -1826,7 +2106,7 @@ function updateCamera(dt) {
   const speedRatio = player.speed / player.spec.vRef, lowAgl = player.pos.y - groundAt(player.pos.x, player.pos.z);
   const rush = player.alive && !player.onGround ? smoothstep(0.4, 1, speedRatio) * smoothstep(150, 20, lowAgl) : 0;   // fast and low
   const shake = game.shake * 0.5 + buffetOf(player) * 0.35 + smoothstep(5, 9, Math.abs(player.g)) * 0.1 + rush * 0.12;
-  for (const ac of [player, ...enemies]) updateShadow(ac);
+  for (const ac of [player, ...enemies, ...friends]) updateShadow(ac);
   player.mesh.visible = !player.gone && !game.cockpit;
   if (game.cockpit && !player.gone) {
     camera.quaternion.copy(player.quat);
@@ -1994,9 +2274,42 @@ function drawHUD() {
     text(p.spec.name, bx, by - 84, 12);
     const ir = p.spec.stores.type === 'ir';
     if (p.spec.stores.n) text((ir ? 'MSL  ' : 'RKT  ') + Math.floor(p.msl) + (ir ? '   FLR  ' + p.flares : ''), bx + 110, by - 16, 14, 'left', p.msl >= 1 ? HUDC : '#ff6a5a');
-    text(`WAVE ${game.wave}   KILLS ${game.kills}`, W - 24, by - 16, 14, 'right');
+    text(game.mode === 'mission' && game.m ? game.m.def.name.toUpperCase() : `WAVE ${game.wave}   KILLS ${game.kills}`, W - 24, by - 16, 14, 'right');
 
     text(p.gear > 0.99 ? 'GEAR DN' : p.gear > 0.01 ? 'GEAR ..' : 'GEAR UP', bx, by - 106, 12, 'left', p.gear > 0.99 ? HUDC : p.gear > 0.01 ? '#ffe27a' : '#8fa89a');
+    // Friendly aircraft: a blue box, so nobody shoots the wrong one.
+    for (const f of friends) {
+      if (!f.alive) continue;
+      const q = proj(f.pos);
+      if (q.ok && q.x > 20 && q.x < W - 20 && q.y > 20 && q.y < HH - 20) {
+        hud.strokeStyle = '#6ab8ff'; hud.strokeRect(q.x - 13, q.y - 13, 26, 26); hud.strokeStyle = HUDC;
+        text('FRIEND ' + (f.pos.distanceTo(p.pos) / 1000).toFixed(1) + ' km', q.x, q.y + 30, 12, 'center', '#6ab8ff');
+      } else {
+        _b.copy(f.pos).applyMatrix4(camera.matrixWorldInverse);
+        const ang = Math.atan2(-_b.y, _b.x), R = Math.min(W, HH) * 0.3;
+        text('FRIEND', cx + Math.cos(ang) * R, cy + Math.sin(ang) * R, 12, 'center', '#6ab8ff');
+      }
+    }
+    // Mission waypoint: a diamond in the world, or a label at the edge of the view pointing toward it.
+    const mm = game.mode === 'mission' ? game.m : null;
+    if (mm && mm.nav) {
+      const q = proj(mm.nav), nd2 = mm.nav.distanceTo(p.pos), lab = `${mm.navLabel || 'WAYPOINT'} ${(nd2 / 1000).toFixed(1)} km`;
+      hud.strokeStyle = '#ffe27a';
+      if (q.ok && q.x > 30 && q.x < W - 30 && q.y > 30 && q.y < HH - 30) {
+        hud.beginPath(); hud.moveTo(q.x, q.y - 12); hud.lineTo(q.x + 12, q.y); hud.lineTo(q.x, q.y + 12); hud.lineTo(q.x - 12, q.y); hud.closePath(); hud.stroke();
+        text(lab, q.x, q.y - 18, 12, 'center', '#ffe27a');
+      } else {
+        _b.copy(mm.nav).applyMatrix4(camera.matrixWorldInverse);
+        const ang = Math.atan2(-_b.y, _b.x), R = Math.min(W, HH) * 0.4, ax = cx + Math.cos(ang) * R, ay = cy + Math.sin(ang) * R;
+        hud.save(); hud.translate(ax, ay); hud.rotate(ang); hud.beginPath(); hud.moveTo(14, 0); hud.lineTo(-6, -8); hud.lineTo(-6, 8); hud.closePath(); hud.stroke(); hud.restore();
+        text(lab, ax, ay + 24, 12, 'center', '#ffe27a');
+      }
+      hud.strokeStyle = HUDC;
+    }
+    if (mm) {
+      text(mm.objective || '', 24, 34, 15, 'left', '#ffe27a');
+      if (mm.progress != null) { hud.strokeStyle = '#ffe27a'; hud.strokeRect(24, 44, 220, 10); hud.fillStyle = '#ffe27a'; hud.fillRect(24, 44, 220 * clamp(mm.progress, 0, 1), 10); hud.strokeStyle = HUDC; hud.fillStyle = HUDC; }
+    }
     // Runway marker, so the airfield can be found from anywhere.
     const rdist = Math.hypot(p.pos.x - AIRFIELD.x, p.pos.z - AIRFIELD.z);
     if (rdist > 1800) {
@@ -2016,7 +2329,12 @@ function drawHUD() {
       if (Math.hypot(p.pos.x, p.pos.z) > SIZE * 0.75) text('Leaving the combat area: turn back', cx, 64, 14, 'center', '#ffe27a');
     }
   }
-  if (game.msgT > 0) text(game.msg, cx, HH * 0.24, 20, 'center', '#ffffff');
+  if (game.msgT > 0) {
+    // Long messages such as mission briefings wrap onto several lines.
+    const words = game.msg.split(' '), rows = ['']; hud.font = '20px ui-monospace, Menlo, Consolas, monospace';
+    for (const wd of words) { const cur = rows[rows.length - 1]; if (cur && hud.measureText(cur + ' ' + wd).width > W * 0.7) rows.push(wd); else rows[rows.length - 1] = cur ? cur + ' ' + wd : wd; }
+    rows.forEach((r, i) => text(r, cx, HH * 0.24 + i * 26, 20, 'center', '#ffffff'));
+  }
   if (game.paused) { text('PAUSED', cx, cy - 60, 28, 'center', '#ffffff'); text('press P to continue', cx, cy - 36, 14, 'center', '#ffffff'); }
   // Grey-out: vision closes in from the edges as g builds toward the limit.
   const gTarget = player.alive ? smoothstep(player.spec.limits.g * 0.55, player.spec.limits.g, player.g) : 0;
@@ -2056,7 +2374,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Test hooks: lets the sim be stepped without rendering.
-window.sim = { TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, simulate, groundAt, resetGame, spawnWave, keys, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
+window.sim = { TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
 </script>
 </body>
 </html>
