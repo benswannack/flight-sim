@@ -37,7 +37,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 15 Dec · missions 2</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 15 Dec · missions 4</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1434,6 +1434,42 @@ function valleyRoute(rank = 0, steps = 11, stride = 900) {
   }
   return routeCache[Math.min(rank, routeCache.length - 1)].pts;
 }
+// The hardest low-level run within reach: the most shut-in spot for 9 km around is found (ground far below the
+// hills on both sides of it), then the cheapest path there from `from`, where height is what costs. The result
+// drops into the nearest low ground at once and stays in valley floors all the way. Points are 150 m apart.
+let canyonCache = null;
+function canyonRoute(from) {
+  if (canyonCache) return canyonCache;
+  const C = 200, N = 101, ox = AIRFIELD.x - C * 50, oz = AIRFIELD.z - C * 50, H = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) H[j * N + i] = groundAt(ox + i * C, oz + j * C);
+  const at = (i, j) => H[clamp(j, 0, N - 1) * N + clamp(i, 0, N - 1)];
+  let goal = 0, best = -1;
+  for (let j = 4; j < N - 4; j++) for (let i = 4; i < N - 4; i++) {
+    const h = at(i, j); if (h < 1 || Math.hypot(i - 50, j - 50) > 45) continue;
+    let enc = 0; for (const [a, b] of [[3, 0], [0, 3], [2, 2], [2, -2]]) enc = Math.max(enc, Math.min(at(i + a, j + b), at(i - a, j - b)) - h);
+    if (enc > best) { best = enc; goal = j * N + i; }
+  }
+  const si = clamp(Math.round((from.x - ox) / C), 0, N - 1), sj = clamp(Math.round((from.z - oz) / C), 0, N - 1), start = sj * N + si;
+  const dist = new Float32Array(N * N).fill(1e9), prev = new Int32Array(N * N).fill(-1), done = new Uint8Array(N * N), heap = [[0, start]]; dist[start] = 0;
+  while (heap.length) {
+    let bi = 0; for (let k = 1; k < heap.length; k++) if (heap[k][0] < heap[bi][0]) bi = k;
+    const [d, u] = heap[bi]; heap[bi] = heap[heap.length - 1]; heap.pop();
+    if (done[u]) continue; done[u] = 1; if (u === goal) break;
+    const ui = u % N, uj = (u / N) | 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const i = ui + a, j = uj + b; if ((!a && !b) || i < 0 || j < 0 || i >= N || j >= N) continue;
+      const v = j * N + i, h = H[v], nd = d + Math.hypot(a, b) * (1 + (h / 60) ** 2 + (h < 1 ? 3 : 0));
+      if (nd < dist[v]) { dist[v] = nd; prev[v] = u; heap.push([nd, v]); }
+    }
+  }
+  let pts = []; for (let u = goal; u >= 0; u = prev[u]) pts.unshift(new V3(ox + (u % N) * C, 0, oz + ((u / N) | 0) * C));
+  // Grid steps are rounded off into something an aircraft can follow, then re-spaced evenly.
+  for (let pass = 0; pass < 3; pass++) pts = pts.map((q, k) => k === 0 || k === pts.length - 1 ? q : new V3().addVectors(pts[k - 1], pts[k + 1]).multiplyScalar(0.25).addScaledVector(q, 0.5));
+  const out = [];
+  for (let k = 0; k < pts.length - 1; k++) for (let t = 0; t < 1; t += 150 / Math.max(150, pts[k].distanceTo(pts[k + 1]))) out.push(new V3().lerpVectors(pts[k], pts[k + 1], t));
+  for (const q of out) { let top = 0; for (const [a, b] of [[0, 0], [120, 0], [-120, 0], [0, 120], [0, -120]]) top = Math.max(top, groundAt(q.x + a, q.z + b)); q.y = top + 45; }
+  return canyonCache = out;
+}
 // A friendly taking off straight down the runway, `side` metres off the centreline. True once it is climbing away.
 function autoTakeoff(ac, side) {
   const c = ac.ctrl, fw = ac.fwd(_m1);
@@ -1467,32 +1503,42 @@ const MISSIONS = [
   },
   {
     id: 'tail', name: 'On his tail', plane: 'spitfire', start: 'runway',
-    brief: 'Take off right behind the other Spitfire and chase him down the valley. Stay close behind with your nose on him for 40 seconds. Guns stay cold.',
+    brief: 'Take off right behind the other Spitfire and chase him down into the valley and on through the mountain canyon. Hold him within 250 m on your nose for 60 seconds before the canyon runs out; the clock runs back whenever you lose him. Guns stay cold.',
     setup(m) {
+      // Both start well down the runway, with just enough left to get off, so the edge of the plateau comes seconds after the wheels leave the ground.
+      player.pos.z -= 2000;
       const f = leaderOnRunway(PLANES.spitfire);
-      m.f = f; m.route = valleyRoute(0); m.k = 0; m.step = 1; m.up = false; m.rollT = 1; m.on = 0; m.need = 40; m.lostT = 0;
+      m.route = canyonRoute(_m1.set(f.pos.x, 0, f.pos.z - 1300));
+      m.f = f; m.k = 0; m.end = false; m.up = false; m.rollT = 1; m.on = 0; m.need = 60; m.lostT = 0; m.low = false;
       f.auto = (ac, dt) => {
         if (!m.up) { if ((m.rollT -= dt) > 0) { ac.ctrl.throttle = 0; ac.ctrl.brake = 1; } else m.up = autoTakeoff(ac, 14); return; }
-        // Up and down the valley for as long as it takes, at close to the player's own pace. He eases off only if left far behind.
-        const wp = m.route[m.k];
-        if (hdist(ac.pos, wp) < 400) { if (m.k + m.step < 0 || m.k + m.step >= m.route.length) m.step = -m.step; m.k += m.step; }
-        const gap = ac.pos.distanceTo(player.pos);
-        gentleFly(ac, Math.atan2(wp.x - ac.pos.x, -(wp.z - ac.pos.z)), wp.y, ac.spec.cruise * (gap > 1200 ? 0.6 : 0.82), 1.0, 80);
+        // He chases a point a few hundred metres ahead of him along the route. He trusts the route for what is round the next bend and
+        // only looks a second or two ahead himself; looking further would lift him out of the canyon at every corner.
+        while (m.k < m.route.length - 1 && hdist(ac.pos, m.route[m.k]) < 420) m.k++;
+        if (ac.pos.y < AIRFIELD.h - 60) m.low = true;
+        const wp = m.route[m.k], gap = ac.pos.distanceTo(player.pos);
+        // The canyon is too narrow to turn round in, so the run ends where the route does and he climbs out.
+        if (m.k === m.route.length - 1 && hdist(ac.pos, wp) < 500) m.end = true;
+        // There is no way out of the far end for an autopilot, so he is taken out of the world there instead of being left to hit the wall.
+        if (m.end) { scene.remove(ac.mesh); if (ac.shadow) scene.remove(ac.shadow); friends.splice(friends.indexOf(ac), 1); return; }
+        gentleFly(ac, Math.atan2(wp.x - ac.pos.x, -(wp.z - ac.pos.z)), wp.y, ac.spec.cruise * (gap > 1200 ? 0.6 : 0.85), 1.15, 40, 18, 1.3);
       };
       m.objective = 'Take off after him';
     },
     update(m, dt) {
       const p = player, f = m.f;
+      if (m.end) return missionEnd(m, false, 'the canyon ran out before you had held him for 60 seconds');
       if (!f.alive) return missionEnd(m, false, m.hitByMe ? 'you shot down your friend' : 'the friendly aircraft was lost');
       if (f.hp < f.spec.hp) { m.hitByMe = true; return missionEnd(m, false, 'you hit the friendly aircraft'); }
       const to = _m1.copy(f.pos).sub(p.pos), d = to.length(); to.multiplyScalar(1 / d);
-      const behind = f.fwd(_m2).dot(to) > 0.5, onNose = p.fwd(_m2).dot(to) > 0.94, inRange = d > 100 && d < 500;
-      const ok = behind && onNose && inRange && !p.onGround && m.up;
-      if (ok) m.on += dt;
+      const behind = f.fwd(_m2).dot(to) > 0.5, onNose = p.fwd(_m2).dot(to) > 0.97, inRange = d > 60 && d < 250;
+      // The clock only runs once he is down in the valley, and it runs backwards while you are off him.
+      const ok = behind && onNose && inRange && !p.onGround && m.low;
+      m.on = ok ? m.on + dt : Math.max(0, m.on - dt * 0.5);
       m.lostT = d > 4000 && m.up ? m.lostT + dt : 0;
       if (m.lostT > 20) return missionEnd(m, false, 'you lost him');
       m.progress = m.on / m.need;
-      m.objective = p.onGround ? 'Take off after him' : ok ? `On his tail: ${Math.floor(m.on)} of ${m.need} s` : d >= 500 ? `Close in to 500 m: ${(d / 1000).toFixed(1)} km` : d <= 100 ? 'Too close: drop back' : !behind ? 'Get behind him' : 'Put your nose on him';
+      m.objective = p.onGround ? 'Take off after him' : !m.low ? 'Stay with him into the valley' : ok ? `On his tail: ${Math.floor(m.on)} of ${m.need} s` : d >= 250 ? `Close in to 250 m: ${(d / 1000).toFixed(2)} km` : d <= 60 ? 'Too close: drop back' : !behind ? 'Get behind him' : 'Put your nose on him';
       if (m.on >= m.need) missionEnd(m, true, 'Nicely flown.');
     },
   },
@@ -1508,10 +1554,12 @@ const MISSIONS = [
           return;
         }
         const wp = m.route[Math.min(m.k, m.route.length - 1)];
-        if (hdist(ac.pos, wp) < 450 && m.k < m.route.length) m.k++;
+        // A marker he has flown past counts as reached, so he never circles back for one.
+        const hd = hdist(ac.pos, wp);
+        if (m.k < m.route.length && (hd < 450 || (hd < 900 && (wp.x - ac.pos.x) * ac.vel.x + (wp.z - ac.pos.z) * ac.vel.z < 0))) m.k++;
         // He flies a little slower than the type can, so that a wingman who took off behind him catches up.
         const gap = ac.pos.distanceTo(player.pos), v = ac.spec.cruise * (gap > 900 ? 0.52 : 0.72);
-        gentleFly(ac, Math.atan2(wp.x - ac.pos.x, -(wp.z - ac.pos.z)) + (m.k >= m.route.length ? 0.5 : 0), wp.y, v, 0.9, 90);
+        gentleFly(ac, Math.atan2(wp.x - ac.pos.x, -(wp.z - ac.pos.z)) + (m.k >= m.route.length ? 0.5 : 0), wp.y, v, 1.1, 90);
       };
       m.objective = 'Take off after your leader';
     },
@@ -1680,13 +1728,15 @@ function cruiseFly(ac, dir, vTarget, floor = 150, maxPull = 0.6) {
   ac.ctrl.throttle = clamp(0.6 + (vTarget - ac.speed) * 0.06, 0.05, ac.spec.maxThrottle); ac.ctrl.brake = ac.speed > vTarget + 25 ? 1 : 0;
 }
 // Airliner-style flying for friendly aircraft: bank gently toward a compass heading and hold a height.
-function gentleFly(ac, hdg, alt, vTarget, maxBank = 0.7, floor = 150) {
+function gentleFly(ac, hdg, alt, vTarget, maxBank = 0.7, floor = 150, maxSink = 10, look = 3) {
   const c = ac.ctrl, fw = ac.fwd(_t1), now = Math.atan2(fw.x, -fw.z);
   let he = hdg - now; he = Math.atan2(Math.sin(he), Math.cos(he));
-  const bank = -_t3.set(1, 0, 0).applyQuaternion(ac.quat).y, bankT = clamp(he * 1.6, -maxBank, maxBank), cosB = Math.max(0.4, Math.cos(Math.asin(clamp(bank, -1, 1))));
-  const h0 = groundAt(ac.pos.x, ac.pos.z), h3 = groundAt(ac.pos.x + ac.vel.x * 3, ac.pos.z + ac.vel.z * 3), h6 = groundAt(ac.pos.x + ac.vel.x * 6, ac.pos.z + ac.vel.z * 6);
+  const h0 = groundAt(ac.pos.x, ac.pos.z), h3 = groundAt(ac.pos.x + ac.vel.x * look, ac.pos.z + ac.vel.z * look), h6 = groundAt(ac.pos.x + ac.vel.x * look * 2, ac.pos.z + ac.vel.z * look * 2);
   const need = Math.max(alt, h0 + floor, h3 + floor, h6 + floor);
-  const vsT = clamp((need - ac.pos.y) / 4, -10, 25);
+  // Height comes before the turn: below where he should be, he flattens the bank and climbs first.
+  if (ac.pos.y < need - 25) maxBank *= 0.6;
+  const bank = -_t3.set(1, 0, 0).applyQuaternion(ac.quat).y, bankT = Math.sin(clamp(he * 1.6, -maxBank, maxBank)), cosB = Math.max(0.4, Math.cos(Math.asin(clamp(bank, -1, 1))));
+  const vsT = clamp((need - ac.pos.y) / 4, -maxSink, 25);
   c.roll = clamp((bankT - bank) * 2.5, -1, 1); c.yaw = 0;
   c.pitch = clamp((1 / cosB - 1) / (ac.spec.limits.g - 1) + (vsT - ac.vel.y) * 0.03, -0.4, 0.7);
   c.pitch = Math.min(c.pitch, (ac.spec.alphaLim + 0.04 - ac.alpha) * 12);
