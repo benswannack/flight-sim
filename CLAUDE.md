@@ -25,7 +25,7 @@ An original browser combat flight sim in three.js, in the spirit of 2000s flight
 - For handling changes, measure all three planes: takeoff time, touchdown sink against `gear.maxSink`, slip angle, speed bleed in a turn, idle sink rate.
 - Also run the abuse cases for 16 s each: full pull with full roll held, full pull with roll reversed every 2 s, a full-pull loop. AoA must stay under `wing.stall` and nothing may spin.
 - Headless: unpkg is blocked in the cloud sandbox, so `npm i three@0.160.0` and serve it through a Playwright route for `https://unpkg.com/**`.
-- Live at https://benswannack.github.io/flight-sim/ (GitHub Pages from `main`); a push to `main` is a public release.
+- Live at https://benswannack.github.io/flight-sim/ (GitHub Pages from `main`); a push to `main` is a public release. The owner has said to always push finished work to `main` without asking.
 
 ## Architecture
 
