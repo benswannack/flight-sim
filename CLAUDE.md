@@ -50,6 +50,8 @@ An original browser combat flight sim in three.js, in the spirit of 2000s flight
 - An AoA approach trim was tried and removed: it caused porpoising.
 - Departure fix: the AoA limit is measured from `sp.alphaStall` (`wing.stall - wing.inc`). Before, the Spitfire's 2 degrees of wing incidence let full pull hold the wing past the stall, and pull plus roll became an unrecoverable flat spin.
 - Rear-fuselage crossflow (`sp.aftArea`, quadratic in sideslip) restores the nose once the fin stalls. Adverse yaw is sized by `sp.finAuth`. Roll authority drops up to 35 percent near the AoA limit (`ROLL_AOA`).
+- The AoA limiter is soft: full pull settles `pitchRate / AOA_GAIN` above `alphaLim`. With gain 10 that was right at the stall, and a held flare dropped a Spitfire wing in 16 of 24 landings. Now `AOA_GAIN` 20 and `AOA_MARGIN` 0.08: 24 of 24 survive. Spitfire peak turn is 4.6 g (was 5.3).
+- Landing tests must be repeated with different `player.gustT` values; a single run hides rough-air luck.
 - A rudder interconnect for rolling about the flight path was tried and removed: it made Spitfire reversals worse.
 - Full-stick reversals at full pull still slide 23 to 27 degrees for a moment on all three planes, mostly from rolling about the nose at high AoA.
 - Also in place: strong wheel brakes (B), pause and audio suspend on window blur (P to continue), rearm after landing, enemy AI waves.
