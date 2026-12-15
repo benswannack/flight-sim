@@ -34,7 +34,9 @@ An original browser combat flight sim in three.js, in the spirit of 2000s flight
 - Fly-by-wire pitch-rate PI loop (`PITCH_KP` 1.3, `PITCH_KI` 6, `PITCH_LEAD` 0.05) with g command and AoA/g soft limits. A bank term makes hands-off flight carry 1 g only, so a banked plane left alone sinks.
 - Planes are data in `PLANES` (`f16`, `a10`, `spitfire`). `derive()` gets lift slope from aspect ratio and solves drag from top speed through `sp.thrustAt`. `deriveGear()` handles nose-wheel and taildragger (`sp.sitPitch`). Propeller thrust is `min(static, eta*power/V)`.
 - Terrain: 36 km island, 600 grid (60 m cells), domain-warped fbm with river valleys (`terrainFn`, `RIVER`), auto-sited airfield, baked sun shadows (`SHADE`, `shadeAt`), seabed under a transparent water sheet.
-- Models: gear legs swing on pivots (`gear.fold`: fwd, aft, out, fixed) and trailing-edge flaps hinge down, both driven by `ac.gear` in `updateCamera`. The Spitfire's tail wheel is fixed.
+- Models: gear legs swing on pivots (`gear.fold`: fwd, aft, out, fixed), driven by `ac.gear` in `updateCamera`. The Spitfire's tail wheel is fixed.
+- Moving surfaces are hinged cut-outs listed in `userData.moving` with a mix of flap, roll, elev and rud. Ailerons and rudder follow `ac.stick`; elevators follow `ac.elev`, the smoothed fly-by-wire tail command. The F-16 has flaperons and an all-moving tail.
+- The owner calls all moving wing surfaces "flaps". Landing flaps still lower with the gear on G because the physics ties flap lift to `ac.gear`.
 - Rendering: ACES tone mapping, sky-dome shader, instanced billboard clouds, blob shadows, air streaks, speed cues scaled by `sp.vRef`.
 - `TUNE` / `TUNE_DEFS` drive a live slider panel (T key), saved to localStorage `flightTune2`. Includes camera sliders plus `pitchSnap`, `rollSnap`, `rollInertia`, `sink`, `skid`, `gust`, `camWeight`.
 - Camera: C cycles chase (two-stage follower), locked behind (rigid, `game.camLock`) and cockpit. Grey-out vignette, touchdown thump, wingtip vapour.
