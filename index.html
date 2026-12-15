@@ -37,7 +37,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 15 Dec · missions</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 15 Dec · missions 2</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1405,36 +1405,60 @@ function missionEnd(m, win, text) {
   m.nav = null; m.progress = null; m.objective = '';
 }
 // Low ground strung together from the far end of the runway: a route a formation can follow along a valley floor.
-function valleyRoute(steps = 11, stride = 900) {
-  const pts = []; let x = AIRFIELD.x, z = AIRFIELD.z - AIRFIELD.len / 2 - 2500, hdg = 0;
-  for (let k = 0; k < steps; k++) {
-    let best = 1e9, bh = hdg;
-    for (const dh of [0, -0.26, 0.26, -0.52, 0.52, -0.8, 0.8]) {
-      const h = hdg + dh; let cost = Math.abs(dh) * 25, top = 0;
-      for (const r of [0.33, 0.66, 1]) { const g = groundAt(x + Math.sin(h) * stride * r, z - Math.cos(h) * stride * r); top = Math.max(top, g); cost += g < 1 ? 400 : g; }
-      // Looking a second stride ahead keeps it from walking into a dead end.
-      cost += 0.5 * groundAt(x + Math.sin(h) * stride * 2, z - Math.cos(h) * stride * 2);
-      if (Math.abs(h) > 1.9) cost += 300;   // never double back toward the airfield
-      if (cost < best) { best = cost; bh = h; }
+// Several first headings are walked and ranked by how far the ground rises on both sides, so the deepest valley
+// within reach wins. rank 1 gives the runner-up, for a mission that should not reuse the same valley.
+const routeCache = [];
+function valleyRoute(rank = 0, steps = 11, stride = 900) {
+  if (!routeCache.length) {
+    for (let h0 = -1.4; h0 <= 1.41; h0 += 0.35) {
+      const pts = []; let x = AIRFIELD.x, z = AIRFIELD.z - AIRFIELD.len / 2 - 1200, hdg = h0, depth = 0, wet = 0;
+      for (let k = 0; k < steps; k++) {
+        let best = 1e9, bh = hdg;
+        for (const dh of [0, -0.26, 0.26, -0.52, 0.52, -0.8, 0.8]) {
+          const h = hdg + dh; let cost = Math.abs(dh) * 25;
+          for (const r of [0.33, 0.66, 1]) { const g = groundAt(x + Math.sin(h) * stride * r, z - Math.cos(h) * stride * r); cost += g < 1 ? 400 : g; }
+          // Looking a second stride ahead keeps it from walking into a dead end.
+          cost += 0.5 * groundAt(x + Math.sin(h) * stride * 2, z - Math.cos(h) * stride * 2);
+          if (Math.abs(h) > 1.9) cost += 300;   // never double back toward the airfield
+          if (cost < best) { best = cost; bh = h; }
+        }
+        hdg = bh; x += Math.sin(hdg) * stride; z -= Math.cos(hdg) * stride;
+        let top = 0; for (const [ox, oz] of [[0, 0], [250, 0], [-250, 0], [0, 250], [0, -250]]) top = Math.max(top, groundAt(x + ox, z + oz));
+        const g = groundAt(x, z), wall = Math.min(groundAt(x + Math.cos(hdg) * 800, z + Math.sin(hdg) * 800), groundAt(x - Math.cos(hdg) * 800, z - Math.sin(hdg) * 800));
+        if (k > 0) depth += Math.min(400, wall - g); if (g < 1) wet++;
+        pts.push(new V3(x, top + 120, z));
+      }
+      routeCache.push({ pts, score: depth / (steps - 1) - wet * 60 });
     }
-    hdg = bh; x += Math.sin(hdg) * stride; z -= Math.cos(hdg) * stride;
-    let top = 0; for (const [ox, oz] of [[0, 0], [300, 0], [-300, 0], [0, 300], [0, -300]]) top = Math.max(top, groundAt(x + ox, z + oz));
-    pts.push(new V3(x, top + 170, z));
+    routeCache.sort((a, b) => b.score - a.score);
   }
-  return pts;
+  return routeCache[Math.min(rank, routeCache.length - 1)].pts;
+}
+// A friendly taking off straight down the runway, `side` metres off the centreline. True once it is climbing away.
+function autoTakeoff(ac, side) {
+  const c = ac.ctrl, fw = ac.fwd(_m1);
+  c.throttle = 1; c.brake = 0; c.roll = clamp(_m2.set(1, 0, 0).applyQuaternion(ac.quat).y * 3, -1, 1); c.yaw = clamp(fw.x * 4 + (ac.pos.x - AIRFIELD.x - side) * 0.02, -1, 1);
+  c.pitch = ac.speed > ac.spec.vStall * 1.2 ? 0.3 : 0; c.fire = false;
+  if (agl(ac) > 40 && !ac.onGround) { ac.gearDown = false; return true; }
+  return false;
+}
+function leaderOnRunway(spec) {
+  const f = spawnFriend(spec, _m1.set(player.pos.x + 14, AIRFIELD.h - spec.gear.main[1] - 0.2, player.pos.z - 160), _m2.set(0, 0, 0));
+  f.ctrl.throttle = 0; f.thr = 0; f.gearDown = true; f.gear = 1;
+  return f;
 }
 
 const MISSIONS = [
   {
     id: 'solo', name: 'First solo', plane: 'spitfire', start: 'runway',
-    brief: 'Take off, fly one circuit round the airfield and land again.',
-    setup(m) { m.pts = [fieldPt(2600, 350, -3800), fieldPt(2600, 350, 4200), fieldPt(0, 220, 4000)]; m.labels = ['TURN 1', 'DOWNWIND', 'FINAL']; m.k = -1; m.objective = 'Take off'; },
+    brief: 'Take off, fly one tight circuit round the airfield and land again.',
+    setup(m) { m.pts = [fieldPt(1000, 200, -700), fieldPt(1000, 220, 2700), fieldPt(0, 130, 2900)]; m.labels = ['TURN 1', 'DOWNWIND', 'FINAL']; m.k = -1; m.objective = 'Take off'; },
     update(m) {
       const p = player;
       if (m.k < 0) { if (agl(p) > 60 && !p.onGround) { m.k = 0; say('Gear up with G, then follow the markers', 4); } }
       else if (m.k < m.pts.length) {
         m.nav = m.pts[m.k]; m.navLabel = m.labels[m.k]; m.objective = `Fly to ${m.labels[m.k].toLowerCase()}`;
-        if (hdist(p.pos, m.nav) < 600) { m.k++; if (m.k === m.pts.length) say('Gear down with G. Throttle back and land', 5); }
+        if (hdist(p.pos, m.nav) < 400) { m.k++; if (m.k === m.pts.length) say('Gear down with G. Throttle back and land', 5); }
       } else {
         m.nav = null; m.objective = p.gearDown ? 'Land and stop on the runway' : 'Gear down (G), then land and stop on the runway';
         if (p.onGround && p.speed < 1.5 && nearAirfield(p)) missionEnd(m, true, 'Down safely.');
@@ -1442,33 +1466,33 @@ const MISSIONS = [
     },
   },
   {
-    id: 'tail', name: 'On his tail', plane: 'hawk', start: 'air',
-    brief: 'A friendly Hawk flies gentle turns. Stay close behind him with your nose on him for 40 seconds. Guns stay cold.',
+    id: 'tail', name: 'On his tail', plane: 'spitfire', start: 'runway',
+    brief: 'Take off right behind the other Spitfire and chase him down the valley. Stay close behind with your nose on him for 40 seconds. Guns stay cold.',
     setup(m) {
-      const f = spawnFriend(PLANES.hawk, _m1.copy(player.pos).addScaledVector(player.fwd(_m2), 500), _m2.copy(player.vel).multiplyScalar(0.85));
-      m.f = f; m.hdg = 0; m.rate = 0; m.segT = 4; m.alt = f.pos.y; m.on = 0; m.need = 40; m.lostT = 0;
+      const f = leaderOnRunway(PLANES.spitfire);
+      m.f = f; m.route = valleyRoute(0); m.k = 0; m.step = 1; m.up = false; m.rollT = 1; m.on = 0; m.need = 40; m.lostT = 0;
       f.auto = (ac, dt) => {
-        m.segT -= dt;
-        if (m.segT <= 0) { m.segT = 7 + Math.random() * 6; m.rate = [0, 0.05, -0.05, 0.085, -0.085][Math.floor(Math.random() * 5)]; m.alt = AIRFIELD.h + 1100 + Math.random() * 900; }
-        // Wandering too far from the airfield, he turns back toward it.
-        if (hdist(ac.pos, AIRFIELD) > 9000) { const want = Math.atan2(AIRFIELD.x - ac.pos.x, -(AIRFIELD.z - ac.pos.z)); let d = want - m.hdg; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) > 0.4) m.rate = Math.sign(d) * 0.085; }
-        m.hdg += m.rate * dt;
-        gentleFly(ac, m.hdg, m.alt, ac.spec.cruise * 0.8, 0.75, 400);
+        if (!m.up) { if ((m.rollT -= dt) > 0) { ac.ctrl.throttle = 0; ac.ctrl.brake = 1; } else m.up = autoTakeoff(ac, 14); return; }
+        // Up and down the valley for as long as it takes, at close to the player's own pace. He eases off only if left far behind.
+        const wp = m.route[m.k];
+        if (hdist(ac.pos, wp) < 400) { if (m.k + m.step < 0 || m.k + m.step >= m.route.length) m.step = -m.step; m.k += m.step; }
+        const gap = ac.pos.distanceTo(player.pos);
+        gentleFly(ac, Math.atan2(wp.x - ac.pos.x, -(wp.z - ac.pos.z)), wp.y, ac.spec.cruise * (gap > 1200 ? 0.6 : 0.82), 1.0, 80);
       };
-      m.objective = 'Get behind the friendly Hawk';
+      m.objective = 'Take off after him';
     },
     update(m, dt) {
       const p = player, f = m.f;
-      if (!f.alive) return missionEnd(m, false, f.hp <= 0 && m.hitByMe ? 'you shot down your friend' : 'the friendly aircraft was lost');
+      if (!f.alive) return missionEnd(m, false, m.hitByMe ? 'you shot down your friend' : 'the friendly aircraft was lost');
       if (f.hp < f.spec.hp) { m.hitByMe = true; return missionEnd(m, false, 'you hit the friendly aircraft'); }
       const to = _m1.copy(f.pos).sub(p.pos), d = to.length(); to.multiplyScalar(1 / d);
-      const behind = f.fwd(_m2).dot(to) > 0.5, onNose = p.fwd(_m2).dot(to) > 0.94, inRange = d > 120 && d < 600;
-      const ok = behind && onNose && inRange;
+      const behind = f.fwd(_m2).dot(to) > 0.5, onNose = p.fwd(_m2).dot(to) > 0.94, inRange = d > 100 && d < 500;
+      const ok = behind && onNose && inRange && !p.onGround && m.up;
       if (ok) m.on += dt;
-      m.lostT = d > 4000 ? m.lostT + dt : 0;
-      if (m.lostT > 15) return missionEnd(m, false, 'you lost him');
+      m.lostT = d > 4000 && m.up ? m.lostT + dt : 0;
+      if (m.lostT > 20) return missionEnd(m, false, 'you lost him');
       m.progress = m.on / m.need;
-      m.objective = ok ? `On his tail: ${Math.floor(m.on)} of ${m.need} s` : d >= 600 ? 'Close in: within 600 m' : d <= 120 ? 'Too close: drop back' : !behind ? 'Get behind him' : 'Put your nose on him';
+      m.objective = p.onGround ? 'Take off after him' : ok ? `On his tail: ${Math.floor(m.on)} of ${m.need} s` : d >= 500 ? `Close in to 500 m: ${(d / 1000).toFixed(1)} km` : d <= 100 ? 'Too close: drop back' : !behind ? 'Get behind him' : 'Put your nose on him';
       if (m.on >= m.need) missionEnd(m, true, 'Nicely flown.');
     },
   },
@@ -1476,24 +1500,18 @@ const MISSIONS = [
     id: 'ambush', name: 'Valley patrol', plane: 'hawk', start: 'runway',
     brief: 'Take off after your leader and follow him along the valley. Keep your eyes open.',
     setup(m) {
-      const f = spawnFriend(PLANES.hawk, _m1.set(player.pos.x + 14, AIRFIELD.h - PLANES.hawk.gear.main[1] - 0.2, player.pos.z - 160), _m2.set(0, 0, 0));
-      f.ctrl.throttle = 0; f.thr = 0; f.gearDown = true; f.gear = 1;
-      m.f = f; m.route = valleyRoute(); m.k = 0; m.phase = 'takeoff'; m.rollT = 2.5; m.ambushAt = Math.floor(m.route.length * 0.6);
+      const f = leaderOnRunway(PLANES.hawk);
+      m.f = f; m.route = valleyRoute(1); m.k = 0; m.phase = 'takeoff'; m.rollT = 1; m.ambushAt = Math.floor(m.route.length * 0.45);
       f.auto = (ac, dt) => {
-        const c = ac.ctrl;
         if (m.phase === 'takeoff') {
-          if ((m.rollT -= dt) > 0) { c.throttle = 0; c.brake = 1; return; }
-          const fw = ac.fwd(_m1);
-          c.throttle = 1; c.brake = 0; c.roll = clamp(_m2.set(1, 0, 0).applyQuaternion(ac.quat).y * 3, -1, 1); c.yaw = clamp(fw.x * 4 + (ac.pos.x - AIRFIELD.x - 14) * 0.02, -1, 1);
-          c.pitch = ac.speed > ac.spec.vStall * 1.2 ? 0.3 : 0;
-          if (agl(ac) > 45 && !ac.onGround) { ac.gearDown = false; m.phase = 'route'; }
+          if ((m.rollT -= dt) > 0) { ac.ctrl.throttle = 0; ac.ctrl.brake = 1; } else if (autoTakeoff(ac, 14)) m.phase = 'route';
           return;
         }
         const wp = m.route[Math.min(m.k, m.route.length - 1)];
         if (hdist(ac.pos, wp) < 450 && m.k < m.route.length) m.k++;
-        // He flies slowly so that a wingman who took off behind him can catch up, and slower still if left behind.
-        const gap = ac.pos.distanceTo(player.pos), v = ac.spec.cruise * (gap > 900 ? 0.5 : 0.62);
-        gentleFly(ac, Math.atan2(wp.x - ac.pos.x, -(wp.z - ac.pos.z)) + (m.k >= m.route.length ? 0.5 : 0), wp.y, v, 0.9, 110);
+        // He flies a little slower than the type can, so that a wingman who took off behind him catches up.
+        const gap = ac.pos.distanceTo(player.pos), v = ac.spec.cruise * (gap > 900 ? 0.52 : 0.72);
+        gentleFly(ac, Math.atan2(wp.x - ac.pos.x, -(wp.z - ac.pos.z)) + (m.k >= m.route.length ? 0.5 : 0), wp.y, v, 0.9, 90);
       };
       m.objective = 'Take off after your leader';
     },
