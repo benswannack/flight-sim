@@ -41,11 +41,13 @@
     <tr><td>B</td><td>airbrake, and wheel brakes on the ground (hold)</td></tr>
     <tr><td>G</td><td>landing gear and flaps</td></tr>
     <tr><td>Space</td><td>guns</td></tr>
+    <tr><td>F</td><td>missile (hold the target near your nose until the tone goes solid); rockets on the Spitfire</td></tr>
+    <tr><td>X</td><td>flares, to throw off a missile chasing you</td></tr>
     <tr><td>C</td><td>camera: chase / locked behind / cockpit</td></tr>
     <tr><td>T</td><td>feel settings (live sliders)</td></tr>
     <tr><td>P, M, Enter</td><td>pause, mute, restart</td></tr>
   </table>
-  <p>Gamepad: left stick flies, right stick X is rudder, RT fires, RB/LB throttle.</p>
+  <p>Gamepad: left stick flies, right stick X is rudder, RT fires, X missile, LT flares, RB/LB throttle.</p>
   <p style="color:#7dff9a">Pick an aircraft to fly. N returns here.</p>
   <div id="modes"><button data-mode="runway" class="on">Start on the runway</button><button data-mode="air">Start in the air</button></div>
   <div id="planes"></div>
@@ -619,6 +621,16 @@ function makeModel(spec, enemy) {
     const f = FOLD[how];
     legs.push({ pivot, axis: f ? f[0] : null, ang: f ? f[1] * (how === 'out' && x < 0 ? -1 : 1) : 0 });
   }
+  // Missiles or rockets hanging under the wings; each disappears as it is fired.
+  const stores = spec.stores.at.map(([x, y, z]) => {
+    const ir = spec.stores.type === 'ir', g = new THREE.Group(), len = ir ? 2.7 : 1.3;
+    g.add(new THREE.Mesh(tube(ir ? 0.065 : 0.05, ir ? 0.065 : 0.05, len, 6), flat(ir ? 0xd9dce0 : 0x3a4038)));
+    const tip = new THREE.Mesh(cone(ir ? 0.065 : 0.06, 0.3), flat(ir ? 0x2a2d30 : 0x8a6a3a)); tip.position.z = -len / 2 - 0.15; g.add(tip);
+    for (const r of [0, Math.PI / 2]) { const f = new THREE.Mesh(new THREE.BoxGeometry(ir ? 0.46 : 0.26, 0.015, 0.3), metal); f.position.z = len / 2 - 0.18; f.rotation.z = r + Math.PI / 4; g.add(f); }
+    g.position.set(x, y, z); grp.add(g);
+    return g;
+  });
+  grp.userData.stores = stores;
   grp.userData.legs = legs; grp.userData.moving = moving;
   grp.userData.glows = glows;
   scene.add(grp);
@@ -642,6 +654,7 @@ const PLANES = {
     sideArea: 2, vertArea: 2, brakeArea: 1.6,
     gun: { name: 'M61 20 mm', rounds: 511, rof: 100, speed: 1050, dmg: 12, spread: 0.005 },
     gear: { main: [1.2, -1.9, 0.8], nose: [0, -1.9, -3.6], belly: -1.0, tipY: 0, maxSink: 7.5, area: 1.0, fold: { main: 'fwd', nose: 'aft' } },
+    stores: { type: 'ir', n: 4, at: [[4.77, 0.2, 2.3], [-4.77, 0.2, 2.3], [3.2, -0.25, 2.3], [-3.2, -0.25, 2.3]] }, flares: 30,
     hp: 100, hitRadius: 7, cruise: 200, cam: { h: 5, d: 24, eye: [0, 1.05, -3.6] },
   },
   a10: {
@@ -656,6 +669,7 @@ const PLANES = {
     sideArea: 4, vertArea: 4, brakeArea: 5,
     gun: { name: 'GAU-8 30 mm', rounds: 1174, rof: 65, speed: 1010, dmg: 26, spread: 0.006 },
     gear: { main: [2.6, -2.2, 0.6], nose: [0, -2.2, -4.6], belly: -1.1, tipY: -0.5, maxSink: 8.5, area: 1.8, fold: { main: 'fwd', nose: 'fwd' }, top: -0.55 },
+    stores: { type: 'ir', n: 4, at: [[6.9, -1.05, 0.3], [-6.9, -1.05, 0.3], [5.5, -1.05, 0.3], [-5.5, -1.05, 0.3]] }, flares: 30,
     hp: 220, hitRadius: 9, cruise: 140, cam: { h: 6, d: 30, eye: [0, 1.25, -4.2] },
   },
   spitfire: {
@@ -673,6 +687,8 @@ const PLANES = {
     // Taildragger: "nose" here is the tail wheel, behind the centre of gravity. The main wheels sit much wider
     // apart than the real aircraft's: at the true 1.7 m a touchdown with any bank or drift tipped it onto a wingtip.
     gear: { main: [1.5, -1.6, -0.9], nose: [0, -0.55, 5.0], belly: -0.7, tipY: 0.2, maxSink: 6.5, area: 0.5, fold: { main: 'out', nose: 'fixed' }, top: -0.5 },
+    // It never carried guided missiles: eight unguided rockets under the wings instead, and no flares.
+    stores: { type: 'rocket', n: 8, at: [[2.9, -0.7, 0.1], [-2.9, -0.7, 0.1], [3.5, -0.7, 0.1], [-3.5, -0.7, 0.1], [4.1, -0.68, 0.1], [-4.1, -0.68, 0.1], [4.7, -0.66, 0.1], [-4.7, -0.66, 0.1]] }, flares: 0,
     hp: 70, hitRadius: 5, cruise: 110, cam: { h: 3.2, d: 15, eye: [0, 0.8, 0.5] },
   },
 };
@@ -777,7 +793,7 @@ class Aircraft {
   constructor(spec, isPlayer) {
     this.isPlayer = isPlayer;
     this.pos = new V3(); this.vel = new V3(); this.quat = new THREE.Quaternion(); this.angVel = new V3();
-    this.ctrl = { pitch: 0, roll: 0, yaw: 0, throttle: 0.8, brake: 0, fire: false };
+    this.ctrl = { pitch: 0, roll: 0, yaw: 0, throttle: 0.8, brake: 0, fire: false, missile: false, flare: false };
     this.stick = { pitch: 0, roll: 0, yaw: 0 };
     this.setSpec(spec);
   }
@@ -788,6 +804,9 @@ class Aircraft {
   }
   reset() {
     this.angVel.set(0, 0, 0); this.trim = 0; this.elev = 0; this.gustT = Math.random() * 100; this.thump = 0; this.thr = 0.8; this.hp = this.spec.hp; this.ammo = this.spec.gun.rounds; this.gunCd = 0;
+    // Enemies carry fewer missiles and flares than the player, and no rockets.
+    const st = this.spec.stores; this.msl = this.isPlayer ? st.n : st.type === 'ir' ? 2 : 0; this.flares = this.isPlayer ? this.spec.flares : Math.min(6, this.spec.flares);
+    this.mslCd = 0; this.flareCd = 0; this.lockT = 0; this.lockTgt = null; this.inbound = null;
     this.alive = true; this.dying = false; this.gone = false; this.deadT = 0;
     this.alpha = 0; this.g = 1; this.speed = 0; this.mach = 0; this.smokeT = 0;
     this.stick.pitch = this.stick.roll = this.stick.yaw = 0;
@@ -1110,6 +1129,12 @@ const sound = {
     this.wind.f.frequency.setTargetAtTime(300 + speed * 5 + buffet * 500, t, 0.1);
     this.wind.g.gain.setTargetAtTime(k * (Math.min(1, (speed / 260) ** 2) * 0.3 + buffet * 0.35 + gLoad * 0.25), t, 0.1);
   },
+  tone(freq, dur, gain) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'square'; o.frequency.value = freq; g.gain.setValueAtTime(gain, t); g.gain.setValueAtTime(0, t + dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
+  },
   burst(freq, dur, gain, type = 'bandpass') {
     if (!this.ctx || this.muted) return;
     const ctx = this.ctx, t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = this.noise;
@@ -1122,7 +1147,7 @@ const sound = {
 // ───────────────────────── game state ─────────────────────────
 const player = new Aircraft(PLANES.f16, true);
 const enemies = [];
-const game = { startMode: 'runway', airborne: false, needsService: false, state: 'menu', paused: false, wave: 0, kills: 0, waveT: 0, msg: '', msgT: 0, hitFlash: 0, shake: 0, gDim: 0, cockpit: false, camLock: false, chatT: -99, time: 0 };
+const game = { startMode: 'runway', airborne: false, needsService: false, state: 'menu', paused: false, wave: 0, kills: 0, waveT: 0, msg: '', msgT: 0, hitFlash: 0, shake: 0, gDim: 0, cockpit: false, camLock: false, chatT: -99, toneT: 0, time: 0 };
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3();
 const UP = new V3(0, 1, 0);
 const _m4 = new THREE.Matrix4();
@@ -1131,7 +1156,9 @@ function say(text, t = 3) { game.msg = text; game.msgT = t; }
 
 function resetGame() {
   for (const e of enemies) { scene.remove(e.mesh); if (e.shadow) scene.remove(e.shadow); }
-  enemies.length = 0; bullets.length = 0; particles.length = 0;
+  enemies.length = 0; bullets.length = 0; particles.length = 0; flares.length = 0;
+  for (const m of missiles) if (m.mesh) { scene.remove(m.mesh); mslPool.push(m.mesh); }
+  missiles.length = 0;
   player.reset();
   player.quat.identity();
   if (game.startMode === 'runway') {
@@ -1161,7 +1188,7 @@ function spawnWave() {
     e.ctrl.throttle = e.spec.maxThrottle;
     // nerve: the share of damage a pilot takes before he panics. boomer: slashes through and extends instead of turning.
     e.ai = { skill: Math.min(0.9, 0.5 + game.wave * 0.08 + Math.random() * 0.1), nerve: 0.3 + Math.random() * 0.45, boomer: Math.random() < 0.4, side: i % 2 ? 1 : -1,
-      state: 'attack', stateT: 0, threatT: 0, freezeT: 0, flipT: 0, panicked: false, jink: new V3(), jinkT: 0, noise: new V3(), burst: 0 };
+      state: 'attack', stateT: 0, threatT: 0, freezeT: 0, flipT: 0, seenT: 0, lockT: 0, panicked: false, jink: new V3(), jinkT: 0, noise: new V3(), burst: 0 };
     enemies.push(e);
   }
   say(n === 1 ? `Wave ${game.wave}: one bandit, 12 o'clock` : `Wave ${game.wave}: ${n} bandits`, 3.5);
@@ -1261,7 +1288,7 @@ function toggleGear() {
 let padGearLatch = false;
 function readInput(dt) {
   const c = player.ctrl;
-  let pitch = 0, roll = 0, yaw = 0, fire = !!keys.Space, brake = keys.KeyB ? 1 : 0, thr = 0;
+  let pitch = 0, roll = 0, yaw = 0, fire = !!keys.Space, brake = keys.KeyB ? 1 : 0, thr = 0, missile = !!keys.KeyF, flare = !!keys.KeyX;
   if (keys.KeyS || keys.ArrowDown) pitch += 1;
   if (keys.KeyW || keys.ArrowUp) pitch -= 1;
   if (keys.KeyD || keys.ArrowRight) roll += 1;
@@ -1278,12 +1305,14 @@ function readInput(dt) {
     if (gp.buttons[5]?.pressed) thr += 1;
     if (gp.buttons[4]?.pressed) thr -= 1;
     if (gp.buttons[1]?.pressed) brake = 1;
+    if (gp.buttons[2]?.pressed) missile = true;
+    if (gp.buttons[6]?.value > 0.3) flare = true;
     if (gp.buttons[3]?.pressed && !padGearLatch) toggleGear();
     padGearLatch = !!gp.buttons[3]?.pressed;
   }
   c.pitch = clamp(pitch, -1, 1); c.roll = clamp(roll, -1, 1); c.yaw = clamp(yaw, -1, 1);
   if (brake && player.onGround) thr = -3;   // wheel brakes pull the throttle to idle
-  c.throttle = clamp(c.throttle + thr * 0.6 * dt, 0, player.spec.maxThrottle); c.brake = brake; c.fire = fire;
+  c.throttle = clamp(c.throttle + thr * 0.6 * dt, 0, player.spec.maxThrottle); c.brake = brake; c.fire = fire; c.missile = missile; c.flare = flare;
 }
 
 // ───────────────────────── enemy AI ─────────────────────────
@@ -1323,11 +1352,12 @@ function chatter(text) { if (game.msgT <= 0 && game.time - game.chatT > 6) { say
 // range after a pass, then come back. flee: a pilot whose nerve has gone, running low and away.
 function aiUpdate(e, dt) {
   const c = e.ctrl, ai = e.ai, p = player;
+  if (ai.drone) return;   // test hook: leave the controls alone
   const fwd = e.fwd(_a), toP = _b.copy(p.pos).sub(e.pos), dist = toP.length();
   toP.multiplyScalar(1 / Math.max(dist, 1));
   const dir = _c;
   let attacking = false;
-  c.throttle = e.spec.maxThrottle; c.brake = 0;
+  c.throttle = e.spec.maxThrottle; c.brake = 0; c.missile = false; c.flare = false;
 
   // Damage beyond a pilot's nerve makes him panic for the rest of the fight: he runs, shoots wildly from too far
   // out, flies lower than is safe and sometimes just freezes.
@@ -1350,6 +1380,13 @@ function aiUpdate(e, dt) {
     if (ai.state === 'break' && threatened) { if (Math.random() < 0.5) { ai.side = -ai.side; ai.stateT = 3; } else { ai.state = 'valley'; ai.stateT = 10 + Math.random() * 6; chatter('Bandit diving for the valley'); } }
     else ai.state = 'attack';
   }
+  // A missile on the way: stop hunting and break, come out of afterburner so the flares look hotter than the
+  // engine, and pump them out once the pilot has noticed it. Better pilots notice sooner.
+  if (e.inbound) {
+    if (ai.state === 'attack' || ai.state === 'extend' || ai.state === 'zoom') { ai.state = 'break'; ai.stateT = 4; ai.side = Math.random() < 0.5 ? -1 : 1; ai.flipT = 9; }
+    c.throttle = Math.min(c.throttle, 1);
+    ai.seenT += dt; c.flare = ai.seenT > 1.3 - ai.skill && e.inbound.p.distanceToSquared(e.pos) < 1800 * 1800;
+  } else ai.seenT = 0;
   const low = ai.state === 'valley' || ai.state === 'flee';
 
   const hNow = groundAt(e.pos.x, e.pos.z);
@@ -1398,6 +1435,11 @@ function aiUpdate(e, dt) {
     const closing = _d.copy(e.vel).sub(p.vel).dot(toP);
     if (dist < 450 && closing > 25) { c.throttle = 0.3; c.brake = 1; }
     if (dist < 900 && pNose > 0.5 && fwd.dot(toP) > 0.95) chatter('Bandit on your six!');
+    // Missile shot: hold the nose on the player for a while inside missile range. Panic fires early and off-target.
+    if (e.msl > 0 && e.mslCd <= 0 && dist > 700 && dist < 3200 && fwd.dot(toP) > (panic ? 0.9 : 0.975)) {
+      ai.lockT += dt;
+      if (ai.lockT > (panic ? 0.6 : 2.4 - ai.skill)) { c.missile = true; ai.lockT = 0; e.lockTgt = p; e.lockT = panic ? 0 : 99; }
+    } else ai.lockT = Math.max(0, ai.lockT - dt);
   }
   // The break and the valley run both get an unpredictable wobble on top.
   if (ai.state !== 'attack' && clearance >= floor) {
@@ -1446,6 +1488,128 @@ function fireGuns(ac, dt) {
     bullets.push({ p: ac.pos.clone().addScaledVector(_a, ac.spec.length / 2 + 1), v, life: 2.2, owner: ac, dmg: gun.dmg * (ac.isPlayer ? 1 : 0.35) });
     if (ac.isPlayer) { sound.burst(900 + Math.random() * 500, 0.07, 0.35); game.shake = Math.max(game.shake, 0.12); }
     else if (ac.pos.distanceTo(player.pos) < 1500) sound.burst(500, 0.06, 0.12);
+  }
+}
+
+// ───────────────────────── missiles, rockets and flares ─────────────────────────
+// 'ir' is a heat-seeking missile: it needs a lock, steers itself and can be fooled by flares. 'rocket' is unguided.
+const STORE = { ir: { burn: 2.2, accel: 300, life: 13, dmg: 110, fuse: 13, maxG: 30 }, rocket: { burn: 1.1, accel: 320, life: 6, dmg: 60, fuse: 0 } };
+const LOCK_TIME = 1.2, SEEK = 0.22;   // seconds of steady tracking for a lock; half-angle of the seeker's view
+const missiles = [], flares = [], mslPool = [];
+const mslGeo = new THREE.CylinderGeometry(0.07, 0.07, 2.6, 6).rotateX(Math.PI / 2), mslMat = new THREE.MeshBasicMaterial({ color: 0xe8eaee });
+
+function launch(ac, tgt) {
+  const st = ac.spec.stores, at = st.at[(ac.msl - 1) % st.at.length];
+  ac.msl--; ac.fwd(_a);
+  missiles.push({ type: st.type, p: new V3(at[0], at[1] - 0.3, at[2]).applyQuaternion(ac.quat).add(ac.pos), v: ac.vel.clone().addScaledVector(_a, 15), owner: ac, tgt, age: 0, smokeT: 0, mesh: null });
+  if (ac.isPlayer) { sound.burst(1400, 1.1, 0.8); game.shake = Math.max(game.shake, 0.25); }
+  else if (ac.pos.distanceTo(player.pos) < 2500) sound.burst(1000, 0.8, 0.25);
+}
+function dropFlare(ac) {
+  ac.flares--; ac.flareCd = 0.22;
+  const f = { flare: true, pos: ac.pos.clone(), vel: ac.vel.clone().multiplyScalar(0.85).add(_a.set(Math.random() - 0.5, -0.7 - Math.random() * 0.5, Math.random() - 0.5).multiplyScalar(30)), life: 3.2 };
+  flares.push(f);
+  if (ac.isPlayer) sound.burst(2600, 0.12, 0.25);
+  // Each flare gets one chance to pull each missile off. A hot afterburner makes the aircraft the brighter target,
+  // an idling engine the dimmer one, and a missile about to hit already has a seeker full of aircraft.
+  for (const m of missiles) if (m.tgt === ac) {
+    let pr = 0.14;
+    if (ac.thr > 1.02) pr *= 0.4; else if (ac.thr < 0.5) pr *= 1.4;
+    if (m.p.distanceToSquared(ac.pos) < 350 * 350) pr *= 0.3;
+    // From dead astern the seeker is looking straight up the jet pipe, so flares alone rarely work: turn first.
+    if (_a.copy(ac.pos).sub(m.p).normalize().dot(ac.fwd(_b)) > 0.8) pr *= 0.35;
+    if (Math.random() < pr) { m.tgt = f; m.fooled = true; }
+  }
+}
+function fireStores(ac, dt) {
+  ac.mslCd -= dt; ac.flareCd -= dt;
+  if (!ac.alive) return;
+  const c = ac.ctrl, st = ac.spec.stores;
+  if (c.flare && ac.flares > 0 && ac.flareCd <= 0) dropFlare(ac);
+  if (c.missile && ac.msl > 0 && ac.mslCd <= 0 && !ac.onGround) {
+    if (st.type === 'ir') { launch(ac, ac.lockT >= LOCK_TIME ? ac.lockTgt : null); ac.mslCd = ac.isPlayer ? 1 : 8; }
+    else { launch(ac, null); if (ac.msl > 0) launch(ac, null); ac.mslCd = 0.4; }   // rockets leave in pairs, one from each wing
+  }
+}
+function updateStores(dt, all) {
+  for (let i = flares.length - 1; i >= 0; i--) {
+    const f = flares[i];
+    f.life -= dt; f.vel.multiplyScalar(Math.exp(-1.2 * dt)); f.vel.y -= GRAV * 0.6 * dt; f.pos.addScaledVector(f.vel, dt);
+    puff(f.pos, _pv.set(0, 0, 0), 0.25, 3.2, -6, 1, 0.92, 0.6, 1); puff(f.pos, _pv.set(0, 2, 0), 1.2, 1, 3, 0.8, 0.8, 0.8, 0.25);
+    if (f.life <= 0) { flares[i] = flares[flares.length - 1]; flares.pop(); }
+  }
+  for (const ac of all) ac.inbound = null;
+  for (let i = missiles.length - 1; i >= 0; i--) {
+    const m = missiles[i], spec = STORE[m.type], sp = m.v.length(), dir = _a.copy(m.v).multiplyScalar(1 / sp);
+    m.age += dt;
+    let dead = m.age > spec.life, t = m.tgt;
+    if (t && (t.flare ? t.life <= 0 : t.gone)) t = m.tgt = null;
+    if (m.type === 'ir') {
+      // With nothing to follow, the seeker takes the first aircraft it finds close to straight ahead.
+      if (!t && m.age > 0.5 && !m.fooled) for (const ac of all) if (ac !== m.owner && !ac.gone) { _b.copy(ac.pos).sub(m.p); const d = _b.length(); if (d < 3000 && _b.dot(dir) / d > 0.97) { t = m.tgt = ac; break; } }
+      if (t) {
+        const r = _b.copy(t.pos).sub(m.p), d = r.length(); r.multiplyScalar(1 / d);
+        if (r.dot(dir) < 0.5) m.tgt = null;   // target has slipped out of the side of the seeker's view
+        else if (m.age > 0.35) {
+          // Proportional navigation: turn at a multiple of the rate the sight line is swinging, which flies a collision course.
+          const vr = _c.copy(t.vel).sub(m.v), vc = Math.max(-vr.dot(r), 100);
+          const acc = _e.crossVectors(_d.crossVectors(r, vr).multiplyScalar(1 / d), r).multiplyScalar(4 * vc);
+          const lim = spec.maxG * GRAV * Math.min(1, (sp / 450) ** 2), a = Math.min(acc.length(), lim);
+          if (a > 1) { m.v.addScaledVector(acc.setLength(a), dt); m.v.multiplyScalar(1 - Math.min(0.5, (0.1 * a * dt) / sp)); }   // turning costs speed
+        }
+        if (m.tgt && !m.tgt.flare && (!t.inbound || m.p.distanceToSquared(t.pos) < t.inbound.p.distanceToSquared(t.pos))) t.inbound = m;
+      } else m.v.y -= GRAV * dt;
+    } else m.v.y -= GRAV * 0.35 * dt;
+    const burning = m.age < spec.burn;
+    if (burning) m.v.addScaledVector(dir, spec.accel * dt);
+    m.v.multiplyScalar(1 - 1.3e-4 * sp * dt);
+    for (const ac of all) {
+      if (ac.gone || (ac === m.owner && m.age < 2) || dead) continue;
+      // Closest pass to the aircraft during this step, as for bullets. Missiles have a proximity fuse; rockets must hit.
+      _b.copy(m.v).sub(ac.vel); _c.copy(ac.pos).sub(m.p);
+      const tt = clamp(_c.dot(_b) / _b.lengthSq(), 0, dt), rad = spec.fuse || ac.spec.hitRadius + 2;
+      if (_c.addScaledVector(_b, -tt).lengthSq() < rad * rad) {
+        dead = true; explosion(m.p, ac.vel, 0.6); sound.burst(200, 0.8, ac.isPlayer ? 1 : 0.6, 'lowpass');
+        if (ac.alive) {
+          ac.hp -= spec.dmg * (ac.isPlayer ? 0.6 : 1);   // the player's aircraft shrugs off more, as with bullets
+          if (ac.isPlayer) { game.hitFlash = 1; game.shake = 1; }
+          if (ac.hp <= 0) kill(ac);
+        }
+      }
+    }
+    if (!dead) {
+      m.p.addScaledVector(m.v, dt);
+      if (m.p.y < groundAt(m.p.x, m.p.z)) { dead = true; explosion(m.p, _pv.set(0, 30, 0), 0.5); if (m.p.distanceTo(player.pos) < 3000) sound.burst(150, 0.6, 0.5, 'lowpass'); }
+      m.smokeT -= dt;
+      if (m.smokeT <= 0) {
+        m.smokeT = 0.02;
+        puff(m.p, _pv.copy(m.v).multiplyScalar(0.02), burning ? 1.8 : 0.5, 1.4, 5, 0.92, 0.92, 0.92, burning ? 0.55 : 0.12);
+        if (burning) puff(m.p, _pv.copy(m.v).multiplyScalar(0.5), 0.08, 2.2, 0, 1, 0.8, 0.4, 1);
+      }
+      if (!m.mesh) { m.mesh = mslPool.pop() || new THREE.Mesh(mslGeo, mslMat); scene.add(m.mesh); }
+      m.mesh.position.copy(m.p); m.mesh.quaternion.setFromUnitVectors(_pv.set(0, 0, 1), _pp.copy(m.v).normalize());
+      if (m.type === 'rocket') m.mesh.scale.set(0.8, 0.8, 0.45); else m.mesh.scale.set(1, 1, 1);
+    } else {
+      if (m.mesh) { scene.remove(m.mesh); mslPool.push(m.mesh); }
+      missiles[i] = missiles[missiles.length - 1]; missiles.pop();
+    }
+  }
+}
+// The player's seeker: hold an enemy near the nose and the lock builds, faster from behind where the engine is hot.
+function updateLock(dt) {
+  const p = player;
+  let best = null, bc = Math.cos(SEEK);
+  if (p.alive && p.msl > 0 && p.spec.stores.type === 'ir') {
+    p.fwd(_a);
+    for (const e of enemies) if (e.alive) { _b.copy(e.pos).sub(p.pos); const d = _b.length(), cs = _b.dot(_a) / d; if (d > 150 && d < 4000 && cs > bc) { bc = cs; best = e; } }
+  }
+  if (best !== p.lockTgt) { p.lockTgt = best; p.lockT = 0; }
+  else if (best) p.lockT = Math.min(LOCK_TIME + 0.01, p.lockT + dt * (best.fwd(_c).dot(_b.copy(best.pos).sub(p.pos)) > 0 ? 1 : 0.55));
+  game.toneT -= dt;
+  if (game.toneT <= 0 && game.state === 'play') {
+    if (p.inbound) { sound.tone(2300, 0.08, 0.16); game.toneT = 0.18; }                       // missile warning
+    else if (best && p.lockT >= LOCK_TIME) { sound.tone(1250, 0.07, 0.09); game.toneT = 0.12; }   // locked
+    else if (best) { sound.tone(520, 0.09, 0.07); game.toneT = 0.34; }                        // seeker growl
   }
 }
 
@@ -1498,7 +1662,7 @@ function simulate(dt) {
 
   for (const ac of all) {
     if (ac.gone) continue;
-    fireGuns(ac, dt);
+    fireGuns(ac, dt); fireStores(ac, dt);
     if (ac.gearFail || hullHit(ac)) { destroy(ac); continue; }
     if (ac.dying && (ac.deadT += dt) > 14) { destroy(ac); continue; }
     ac.smokeT -= dt;
@@ -1518,20 +1682,21 @@ function simulate(dt) {
   for (const e of enemies) {
     if (!e.gone && !player.gone && e.pos.distanceToSquared(player.pos) < 100) { destroy(e); destroy(player); }
   }
-  updateBullets(dt, all);
+  updateBullets(dt, all); updateStores(dt, all); updateLock(dt);
 
   if (game.state === 'play') {
     const agl = player.pos.y - groundAt(player.pos.x, player.pos.z);
     if (!game.airborne && agl > 100) { game.airborne = true; game.needsService = true; game.waveT = Math.max(game.waveT, 4); }
     if (game.needsService && player.onGround && player.speed < 1.5 && nearAirfield(player)) {
       game.needsService = false; game.airborne = false;
-      player.ammo = player.spec.gun.rounds; player.hp = player.spec.hp;
+      player.ammo = player.spec.gun.rounds; player.hp = player.spec.hp; player.msl = player.spec.stores.n; player.flares = player.spec.flares;
       say('Landed. Rearmed and repaired. Take off when ready', 5);
     }
     if (game.airborne && enemies.every((e) => !e.alive)) {
       if (game.waveT <= 0) {
         game.waveT = 5;
-        if (game.wave > 0) { player.ammo = Math.min(player.spec.gun.rounds, player.ammo + player.spec.gun.rounds * 0.5); player.hp = Math.min(player.spec.hp, player.hp + player.spec.hp * 0.3); say('Wave cleared. Rearmed', 3); }
+        if (game.wave > 0) { player.ammo = Math.min(player.spec.gun.rounds, player.ammo + player.spec.gun.rounds * 0.5); player.hp = Math.min(player.spec.hp, player.hp + player.spec.hp * 0.3);
+          player.msl = Math.min(player.spec.stores.n, player.msl + player.spec.stores.n / 2); player.flares = Math.min(player.spec.flares, player.flares + 10); say('Wave cleared. Rearmed', 3); }
       }
       game.waveT -= dt;
       if (game.waveT <= 0) spawnWave();
@@ -1560,6 +1725,7 @@ function updateCamera(dt) {
       if (mv.tucked) mv.g.visible = ease > 0.01;   // a split flap lies hidden under the wing until it is lowered
       else mv.g.rotation.x = (mv.flap || 0) * ease - (mv.roll || 0) * mv.side * ac.stick.roll + (mv.elev || 0) * clamp(ac.elev / 0.5 - 0.5 * ac.stick.pitch, -1, 1);   // part stick, so a push shows as clearly as a pull
     }
+    ac.mesh.userData.stores.forEach((st, i) => { st.visible = i < ac.msl; });
     for (const gl of ac.mesh.userData.glows) gl.scale.setScalar(0.35 + Math.min(ac.thr, 1) * 0.55 + Math.max(0, ac.thr - 1) * 1.2);
     const prop = ac.mesh.userData.prop;
     if (prop) {
@@ -1694,6 +1860,26 @@ function drawHUD() {
       }
       hud.strokeStyle = HUDC;
     }
+    // Missile seeker: a ring closes onto the target while the lock builds, then a diamond and SHOOT.
+    const lt = p.lockTgt;
+    if (lt && lt.alive) {
+      const q = proj(lt.pos), k = Math.min(1, p.lockT / LOCK_TIME), locked = p.lockT >= LOCK_TIME;
+      if (q.ok) {
+        hud.strokeStyle = locked ? '#ff4030' : '#ffe27a'; hud.lineWidth = 2; hud.beginPath();
+        if (locked) { hud.moveTo(q.x, q.y - 22); hud.lineTo(q.x + 22, q.y); hud.lineTo(q.x, q.y + 22); hud.lineTo(q.x - 22, q.y); hud.closePath(); }
+        else hud.arc(q.x, q.y, 60 - 38 * k, 0, Math.PI * 2);
+        hud.stroke(); hud.lineWidth = 1.5; hud.strokeStyle = HUDC;
+        if (locked && Math.floor(game.time * 6) % 2) text('SHOOT', q.x, q.y - 30, 14, 'center', '#ff4030');
+      }
+    }
+    // Missile warning with an arrow toward the missile.
+    if (p.inbound && p.alive) {
+      if (Math.floor(game.time * 6) % 2) text(p.flares > 0 ? 'MISSILE  -  FLARES (X) AND BREAK' : 'MISSILE  -  BREAK', cx, cy + 124, 20, 'center', '#ff4030');
+      _b.copy(p.inbound.p).applyMatrix4(camera.matrixWorldInverse);
+      const ang = Math.atan2(-_b.y, _b.x), R = Math.min(W, HH) * 0.3;
+      hud.save(); hud.translate(cx + Math.cos(ang) * R, cy + Math.sin(ang) * R); hud.rotate(ang);
+      hud.fillStyle = '#ff4030'; hud.beginPath(); hud.moveTo(18, 0); hud.lineTo(-10, -11); hud.lineTo(-4, 0); hud.lineTo(-10, 11); hud.closePath(); hud.fill(); hud.restore();
+    }
 
     // Tapes and readouts.
     const kts = p.speed * 1.944, ft = p.pos.y * 3.281, agl = (p.pos.y - groundAt(p.pos.x, p.pos.z)) * 3.281;
@@ -1715,6 +1901,8 @@ function drawHUD() {
     text('HULL', bx, by - 40, 12); hud.strokeRect(bx + 40, by - 51, 140, 12); hud.fillStyle = hc; hud.fillRect(bx + 40, by - 51, 140 * hf, 12);
     text('GUN  ' + Math.floor(p.ammo), bx, by - 16, 14, 'left', p.ammo >= 1 ? HUDC : '#ff6a5a');
     text(p.spec.name, bx, by - 84, 12);
+    const ir = p.spec.stores.type === 'ir';
+    text((ir ? 'MSL  ' : 'RKT  ') + Math.floor(p.msl) + (ir ? '   FLR  ' + p.flares : ''), bx + 110, by - 16, 14, 'left', p.msl >= 1 ? HUDC : '#ff6a5a');
     text(`WAVE ${game.wave}   KILLS ${game.kills}`, W - 24, by - 16, 14, 'right');
 
     text(p.gear > 0.99 ? 'GEAR DN' : p.gear > 0.01 ? 'GEAR ..' : 'GEAR UP', bx, by - 106, 12, 'left', p.gear > 0.99 ? HUDC : p.gear > 0.01 ? '#ffe27a' : '#8fa89a');
@@ -1777,7 +1965,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Test hooks: lets the sim be stepped without rendering.
-window.sim = { TUNE, sound, scene, renderer, AIRFIELD, toggleGear, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, simulate, groundAt, resetGame, spawnWave, keys };
+window.sim = { TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, simulate, groundAt, resetGame, spawnWave, keys };
 </script>
 </body>
 </html>

@@ -59,6 +59,10 @@ An original browser combat flight sim in three.js, in the spirit of 2000s flight
 - Full-stick reversals at full pull still slide 23 to 27 degrees for a moment on all three planes, mostly from rolling about the nose at high AoA.
 - Enemy AI (`aiUpdate`) is a small state machine in `e.ai.state`: attack, break, valley, zoom, extend, flee. `ai.nerve` is the damage share at which a pilot panics for good: he flees low, fires wide from too far, freezes now and then, and only looks 2 s ahead for terrain. `lowGround` picks the lowest ground ahead, which is what valley running is. `chatter` shows radio calls. Enemy bullet damage is 0.35 of the player's.
 - AI scripted checks: a player glued 350 m behind an enemy makes it break and then run a valley at about 100 m AGL (panicked: 15 to 75 m) for a minute without hitting the ground. Time to kill a player who never evades is unchanged (19 to 34 s). A real two-sided dogfight has not been scripted.
+- Weapons beyond guns live in `STORE`, `launch`, `dropFlare`, `fireStores`, `updateStores`, `updateLock`. F fires, X drops flares. F-16 and A-10 carry 4 heat-seeking missiles and 30 flares; the Spitfire carries 8 unguided rockets and no flares. Each plane's load is `stores` and `flares` in `PLANES`.
+- Missiles need a lock (`LOCK_TIME` 1.2 s inside a 0.22 rad cone, slower from the front), steer by proportional navigation and have a proximity fuse. Each flare has a chance to pull each inbound missile off: less in afterburner, from dead astern or in the last 350 m, more at low throttle. A fooled missile never reacquires. Missile damage to the player is 0.6 of the damage to enemies.
+- Enemy jets carry 2 missiles and 6 flares. They fire after holding the player near the nose (`ai.lockT`), and break and flare after a reaction delay when one is inbound (`ac.inbound`, `ai.seenT`). `ai.drone = true` is a test hook that leaves an enemy's controls alone.
+- Missile scripted checks: player missiles hit a non-defending target 8 of 8 from 1500 to 3500 m; against a defending AI 2 to 7 of 8. An enemy missile from 1800 m behind hits a player flying straight 10 of 10, with flares only 5 to 6, with flares plus a break turn at low throttle 3 to 4, a break turn without flares 10 of 10. Rockets hit a straight target at 300 to 600 m 3 of 6. HUD lock and warning symbols were never checked visually.
 - Also in place: strong wheel brakes (B), pause and audio suspend on window blur (P to continue), rearm after landing, enemy AI waves.
 
 ## Known gaps
@@ -69,7 +73,6 @@ An original browser combat flight sim in three.js, in the spirit of 2000s flight
 
 ## Open ideas (none started, owner has not chosen)
 
-- Missiles and countermeasures
 - Per-component damage
 - Mission system
 - Side-by-side comparison against JSBSim's F-16 flight model
