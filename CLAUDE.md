@@ -52,6 +52,7 @@ An original browser combat flight sim in three.js, in the spirit of 2000s flight
 - Rear-fuselage crossflow (`sp.aftArea`, quadratic in sideslip) restores the nose once the fin stalls. Adverse yaw is sized by `sp.finAuth`. Roll authority drops up to 35 percent near the AoA limit (`ROLL_AOA`).
 - The AoA limiter is soft: full pull settles `pitchRate / AOA_GAIN` above `alphaLim`. With gain 10 that was right at the stall, and a held flare dropped a Spitfire wing in 16 of 24 landings. Now `AOA_GAIN` 20 and `AOA_MARGIN` 0.08: 24 of 24 survive. Spitfire peak turn is 4.6 g (was 5.3).
 - Landing tests must be repeated with different `player.gustT` values; a single run hides rough-air luck.
+- Main-wheel brakes are balanced left against right on yaw rate (`BRAKE_BAL`), steerable with rudder. Before, braking the Spitfire from landing speed swung it 49 degrees (ground loop); now 1 degree. Full landings with braking: Spitfire 23 of 24, F-16 and A-10 24 of 24; the one failure was a wingtip strike at touchdown with sideways drift.
 - A rudder interconnect for rolling about the flight path was tried and removed: it made Spitfire reversals worse.
 - Full-stick reversals at full pull still slide 23 to 27 degrees for a moment on all three planes, mostly from rolling about the nose at high AoA.
 - Also in place: strong wheel brakes (B), pause and audio suspend on window blur (P to continue), rearm after landing, enemy AI waves.
