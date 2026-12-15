@@ -1303,7 +1303,7 @@ function updateCamera(dt) {
     for (const mv of ud.moving) {
       if (mv.rud) mv.g.rotation.y = mv.rud * ac.stick.yaw;
       if (mv.tucked) mv.g.visible = ease > 0.01;   // a split flap lies hidden under the wing until it is lowered
-      else mv.g.rotation.x = (mv.flap || 0) * ease - (mv.roll || 0) * mv.side * ac.stick.roll + (mv.elev || 0) * clamp(ac.elev / 0.4, -1, 1);
+      else mv.g.rotation.x = (mv.flap || 0) * ease - (mv.roll || 0) * mv.side * ac.stick.roll + (mv.elev || 0) * clamp(ac.elev / 0.5 - 0.5 * ac.stick.pitch, -1, 1);   // part stick, so a push shows as clearly as a pull
     }
     for (const gl of ac.mesh.userData.glows) gl.scale.setScalar(0.35 + Math.min(ac.thr, 1) * 0.55 + Math.max(0, ac.thr - 1) * 1.2);
     const prop = ac.mesh.userData.prop;
