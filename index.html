@@ -800,7 +800,7 @@ class Aircraft {
     this.isPlayer = isPlayer;
     this.pos = new V3(); this.vel = new V3(); this.quat = new THREE.Quaternion(); this.angVel = new V3();
     this.ctrl = { pitch: 0, roll: 0, yaw: 0, throttle: 0.8, brake: 0, fire: false, missile: false, flare: false };
-    this.stick = { pitch: 0, roll: 0, yaw: 0 }; this.yawSlow = 0;
+    this.stick = { pitch: 0, roll: 0, yaw: 0 }; this.yawSlow = 0; this.acc = new V3();
     this.setSpec(spec);
   }
   setSpec(spec) {
@@ -811,7 +811,7 @@ class Aircraft {
   reset() {
     this.angVel.set(0, 0, 0); this.trim = 0; this.elev = 0; this.gustT = Math.random() * 100; this.thump = 0; this.thr = 0.8; this.hp = this.spec.hp; this.ammo = this.spec.gun.rounds; this.gunCd = 0;
     // Enemies carry fewer missiles and flares than the player, and no rockets.
-    const st = this.spec.stores; this.msl = this.isPlayer ? st.n : st.type === 'ir' ? 2 : 0; this.flares = this.isPlayer ? this.spec.flares : Math.min(6, this.spec.flares);
+    const st = this.spec.stores; this.msl = this.isPlayer ? st.n : st.type === 'ir' ? 2 : 0; this.flares = this.isPlayer ? this.spec.flares : Math.min(8, this.spec.flares);
     this.mslCd = 0; this.flareCd = 0; this.lockT = 0; this.lockTgt = null; this.inbound = null;
     this.alive = true; this.dying = false; this.gone = false; this.deadT = 0;
     this.alpha = 0; this.g = 1; this.speed = 0; this.mach = 0; this.smokeT = 0;
@@ -987,6 +987,7 @@ class Aircraft {
 
     _F.applyQuaternion(this.quat).multiplyScalar(1 / sp.mass);
     _F.y -= GRAV;
+    this.acc.lerp(_F, Math.min(1, dt * 8));   // smoothed, for the gunsight
     this.vel.addScaledVector(_F, dt);
     this.pos.addScaledVector(this.vel, dt);
   }
@@ -1338,6 +1339,8 @@ function aimPoint(shooter, target, out) {
   let t = shooter.pos.distanceTo(target.pos) / bs;
   for (let i = 0; i < 2; i++) {
     out.copy(target.vel).sub(shooter.vel).multiplyScalar(t).add(target.pos);
+    // The player's sight also allows for the target's turn; without it the marker sat behind anything that was manoeuvring.
+    if (shooter.isPlayer) out.addScaledVector(target.acc, 0.5 * t * t);
     out.y += 0.5 * GRAV * t * t;
     t = out.distanceTo(shooter.pos) / bs;
   }
@@ -1492,6 +1495,22 @@ function aiUpdate(e, dt) {
 const camQ = new THREE.Quaternion(), camQ1 = new THREE.Quaternion(), camTarget = new THREE.Quaternion(), camVel = new V3(), ORIGIN = new V3();
 const STEP = 1 / 120;
 
+// Gun help for the player: when the nose is within a few degrees of the right lead on an enemy, the rounds are bent
+// most of the way onto it. Getting into position is still the player's job; the last degree or two is forgiven.
+let GUN_ASSIST = 0.055, GUN_PULL = 0.75, GUN_BOOST = 1.3;
+const _ga = new V3();
+function gunTarget(ac, fwd) {
+  let best = null, bc = Math.cos(GUN_ASSIST);
+  for (const e of enemies) if (e.alive && e.pos.distanceToSquared(ac.pos) < 1300 * 1300) {
+    const c = aimPoint(ac, e, _ga).sub(ac.pos).normalize().dot(fwd);
+    if (c > bc) { bc = c; best = e; }
+  }
+  return best;
+}
+function gunAssist(ac, dir) {
+  const e = gunTarget(ac, dir);
+  if (e) dir.lerp(aimPoint(ac, e, _ga).sub(ac.pos).normalize(), GUN_PULL).normalize();
+}
 function fireGuns(ac, dt) {
   ac.gunCd -= dt;
   if (!ac.ctrl.fire || !ac.alive) { ac.gunCd = Math.max(ac.gunCd, 0); return; }
@@ -1500,8 +1519,9 @@ function fireGuns(ac, dt) {
   while (ac.gunCd <= 0 && ac.ammo >= 1 && bullets.length < MAXB) {
     ac.gunCd += 1 / rate; ac.ammo = Math.max(0, ac.ammo - gun.rof / rate);
     ac.fwd(_a);
+    if (ac.isPlayer) gunAssist(ac, _a);
     const v = new V3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(gun.spread).add(_a).multiplyScalar(gun.speed).add(ac.vel);
-    bullets.push({ p: ac.pos.clone().addScaledVector(_a, ac.spec.length / 2 + 1), v, life: 2.2, owner: ac, dmg: gun.dmg * (ac.isPlayer ? 1 : 0.35) });
+    bullets.push({ p: ac.pos.clone().addScaledVector(_a, ac.spec.length / 2 + 1), v, life: 2.2, owner: ac, dmg: gun.dmg * (ac.isPlayer ? GUN_BOOST : 0.35) });
     if (ac.isPlayer) { sound.burst(900 + Math.random() * 500, 0.07, 0.35); game.shake = Math.max(game.shake, 0.12); }
     else if (ac.pos.distanceTo(player.pos) < 1500) sound.burst(500, 0.06, 0.12);
   }
@@ -1509,8 +1529,8 @@ function fireGuns(ac, dt) {
 
 // ───────────────────────── missiles, rockets and flares ─────────────────────────
 // 'ir' is a heat-seeking missile: it needs a lock, steers itself and can be fooled by flares. 'rocket' is unguided.
-const STORE = { ir: { burn: 2.2, accel: 300, life: 13, dmg: 110, fuse: 13, maxG: 30 }, rocket: { burn: 1.1, accel: 320, life: 6, dmg: 60, fuse: 0 } };
-const LOCK_TIME = 1.2, SEEK = 0.22;   // seconds of steady tracking for a lock; half-angle of the seeker's view
+const STORE = { ir: { burn: 2.2, accel: 300, life: 13, dmg: 70, fuse: 13, maxG: 30 }, rocket: { burn: 1.1, accel: 320, life: 6, dmg: 60, fuse: 0 } };
+const LOCK_TIME = 1.6, SEEK = 0.22;   // seconds of steady tracking for a lock; half-angle of the seeker's view
 const missiles = [], flares = [], mslPool = [];
 const mslGeo = new THREE.CylinderGeometry(0.07, 0.07, 2.6, 6).rotateX(Math.PI / 2), mslMat = new THREE.MeshBasicMaterial({ color: 0xe8eaee });
 
@@ -1861,8 +1881,10 @@ function drawHUD() {
         if (e === nearest && d < 1500) {
           const l = proj(aimPoint(p, e, _b));
           if (l.ok) {
-            hud.strokeStyle = '#ffe27a';
-            hud.beginPath(); hud.arc(l.x, l.y, 9, 0, Math.PI * 2); hud.moveTo(l.x, l.y - 2); hud.lineTo(l.x, l.y + 2);
+            // Green and bigger while the guns will connect, so the player learns where "close enough" is.
+            const onTgt = gunTarget(p, p.fwd(_c)) === e;
+            hud.strokeStyle = onTgt ? '#7dff8a' : '#ffe27a';
+            hud.beginPath(); hud.arc(l.x, l.y, onTgt ? 13 : 9, 0, Math.PI * 2); hud.moveTo(l.x, l.y - 2); hud.lineTo(l.x, l.y + 2);
             hud.moveTo(s.x, s.y); hud.lineTo(l.x, l.y); hud.stroke();
           }
         }
@@ -1981,7 +2003,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Test hooks: lets the sim be stepped without rendering.
-window.sim = { TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, simulate, groundAt, resetGame, spawnWave, keys };
+window.sim = { TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, simulate, groundAt, resetGame, spawnWave, keys, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
 </script>
 </body>
 </html>
