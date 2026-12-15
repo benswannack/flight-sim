@@ -23,6 +23,9 @@ An original browser combat flight sim in three.js, in the spirit of 2000s flight
 - `window.sim` exposes `TUNE`, `sound`, `PLANES`, `choose`, `player`, `enemies`, `game`, `simulate`, `groundAt`, `resetGame`, `spawnWave`, `keys`, `toggleGear`, `AIRFIELD`.
 - Step physics with `sim.simulate(1/60)` in a loop; requestAnimationFrame does not run in real time in a hidden or headless page. Set `sim.sound.muted = true` while testing.
 - For handling changes, measure all three planes: takeoff time, touchdown sink against `gear.maxSink`, slip angle, speed bleed in a turn, idle sink rate.
+- Also run the abuse cases for 16 s each: full pull with full roll held, full pull with roll reversed every 2 s, a full-pull loop. AoA must stay under `wing.stall` and nothing may spin.
+- Headless: unpkg is blocked in the cloud sandbox, so `npm i three@0.160.0` and serve it through a Playwright route for `https://unpkg.com/**`.
+- Live at https://benswannack.github.io/flight-sim/ (GitHub Pages from `main`); a push to `main` is a public release.
 
 ## Architecture
 
@@ -33,7 +36,7 @@ An original browser combat flight sim in three.js, in the spirit of 2000s flight
 - Terrain: 36 km island, 600 grid (60 m cells), domain-warped fbm with river valleys (`terrainFn`, `RIVER`), auto-sited airfield, baked sun shadows (`SHADE`, `shadeAt`), seabed under a transparent water sheet.
 - Rendering: ACES tone mapping, sky-dome shader, instanced billboard clouds, blob shadows, air streaks, speed cues scaled by `sp.vRef`.
 - `TUNE` / `TUNE_DEFS` drive a live slider panel (T key), saved to localStorage `flightTune2`. Includes camera sliders plus `pitchSnap`, `rollSnap`, `rollInertia`, `sink`, `skid`, `gust`, `camWeight`.
-- Camera: two-stage follower, grey-out vignette, touchdown thump, wingtip vapour.
+- Camera: C cycles chase (two-stage follower), locked behind (rigid, `game.camLock`) and cockpit. Grey-out vignette, touchdown thump, wingtip vapour.
 
 ## State of handling (scripted results)
 
@@ -42,6 +45,10 @@ An original browser combat flight sim in three.js, in the spirit of 2000s flight
 - All three planes survive an idle approach with no flare, a held full flare, and rough air. Touchdown sink 1.6 to 5.9 m/s against limits 6.5 to 8.5.
 - Takeoff: F-16 10.1 s, A-10 19.3 s, Spitfire 15.2 s.
 - An AoA approach trim was tried and removed: it caused porpoising.
+- Departure fix: the AoA limit is measured from `sp.alphaStall` (`wing.stall - wing.inc`). Before, the Spitfire's 2 degrees of wing incidence let full pull hold the wing past the stall, and pull plus roll became an unrecoverable flat spin.
+- Rear-fuselage crossflow (`sp.aftArea`, quadratic in sideslip) restores the nose once the fin stalls. Adverse yaw is sized by `sp.finAuth`. Roll authority drops up to 35 percent near the AoA limit (`ROLL_AOA`).
+- A rudder interconnect for rolling about the flight path was tried and removed: it made Spitfire reversals worse.
+- Full-stick reversals at full pull still slide 23 to 27 degrees for a moment on all three planes, mostly from rolling about the nose at high AoA.
 - Also in place: strong wheel brakes (B), pause and audio suspend on window blur (P to continue), rearm after landing, enemy AI waves.
 
 ## Known gaps

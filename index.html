@@ -41,7 +41,7 @@
     <tr><td>B</td><td>airbrake, and wheel brakes on the ground (hold)</td></tr>
     <tr><td>G</td><td>landing gear and flaps</td></tr>
     <tr><td>Space</td><td>guns</td></tr>
-    <tr><td>C</td><td>chase / cockpit camera</td></tr>
+    <tr><td>C</td><td>camera: chase / locked behind / cockpit</td></tr>
     <tr><td>T</td><td>feel settings (live sliders)</td></tr>
     <tr><td>P, M, Enter</td><td>pause, mute, restart</td></tr>
   </table>
@@ -464,15 +464,15 @@ const PLANES = {
     hp: 70, hitRadius: 5, cruise: 110, cam: { h: 3.2, d: 15, eye: [0, 0.8, 0.5] },
   },
 };
-const SURF_CD0 = 0.008, STALL_WIDTH = 0.16, SOUND0 = 340.3;
+const AFT_AREA = 0.045, SURF_CD0 = 0.008, STALL_WIDTH = 0.16, SOUND0 = 340.3;
 // Tail authority the pitch loop was tuned at; other planes are scaled to match it.
 const PITCH_AUTH_REF = 22.6;
-let PITCH_KP = 1.3, PITCH_KI = 6, PITCH_LEAD = 0.05, ADV_YAW = 0.012;
+let PITCH_KP = 1.3, PITCH_KI = 6, PITCH_LEAD = 0.05, ADV_YAW = 0.05, ROLL_AOA = 0.35;
 // Feel settings, adjustable live from the panel (T). Each entry: [default, min, max, label, hint].
 const TUNE_DEFS = {
   camPath: [0.7, 0, 1, 'Camera follows', 'nose  ↔  flight path'],
   camRoll: [0.75, 0, 1, 'Camera banks with jet', 'horizon stays level  ↔  rolls with jet'],
-  camLag: [3, 1, 10, 'Camera tightness', 'lazy  ↔  rigid'],
+  camLag: [6, 1, 10, 'Camera tightness', 'lazy  ↔  rigid'],
   camG: [1, 0, 3, 'Jet shifts in frame', 'none  ↔  a lot'],
   camDist: [1, 0.6, 2, 'Camera distance', 'close  ↔  far'],
   fov: [62, 45, 90, 'Field of view', 'narrow  ↔  wide (faster-looking)'],
@@ -482,7 +482,7 @@ const TUNE_DEFS = {
   sink: [1, 0, 1.5, 'Sink in turns', 'holds the nose up for you  ↔  you must pull'],
   skid: [1, 0, 2.5, 'Skid', 'on rails  ↔  slides'],
   gust: [1, 0, 3, 'Rough air', 'glass smooth  ↔  bumpy'],
-  camWeight: [1, 0, 2, 'Camera weight', 'snaps to follow  ↔  slow to start moving'],
+  camWeight: [0.6, 0, 2, 'Camera weight', 'snaps to follow  ↔  slow to start moving'],
 };
 const TUNE = {};
 for (const k in TUNE_DEFS) TUNE[k] = TUNE_DEFS[k][0];
@@ -502,7 +502,8 @@ function derive(id, sp) {
   w.cla = (2 * Math.PI * w.AR) / (2 + Math.sqrt(4 + w.AR * w.AR));   // lift slope from aspect ratio
   w.K = 1 / (Math.PI * w.e * w.AR);                                  // induced drag factor
   sp.vStall = Math.sqrt((2 * sp.mass * GRAV) / (1.225 * w.S * w.cla * w.stall));
-  sp.alphaLim = w.stall - 0.07;
+  // The wing is set at an angle on the fuselage, so it stalls that much before the fuselage reaches the stall angle.
+  sp.alphaStall = w.stall - w.inc; sp.alphaLim = sp.alphaStall - 0.07;
   sp.maxThrottle = sp.thrust.ab ? 1.3 : 1;
   const th = sp.thrust;
   // Full-throttle thrust at sea level for a given speed; `ab` picks afterburner for jets.
@@ -517,6 +518,8 @@ function derive(id, sp) {
   sp.bodyCdA = need(sp.topSpeed.mil, false);
   sp.waveK = sp.thrust.ab ? Math.max(0, need(sp.topSpeed.ab, true) / sp.bodyCdA - 1) : 0;
   sp.pitchAuth = (sp.tail.S * sp.tail.cla * sp.tail.arm) / sp.I[0];
+  sp.finAuth = sp.fin.S * sp.fin.cla * sp.fin.arm;
+  sp.aftArea = AFT_AREA * sp.length * sp.length; sp.aftArm = 0.3 * sp.length;
   const y = sp.span * 0.22, d = sp.dihedral;
   sp.kA = (sp.limits.rollRate * y) / sp.limits.rollVref;
   const wingSurf = (side) => ({ r: new V3(side * y, 0, w.z), n: new V3(-side * Math.sin(d), Math.cos(d), 0), S: w.S / 2, cla: w.cla, K: w.K, stall: w.stall, inc: w.inc, ail: -side });
@@ -659,7 +662,9 @@ class Aircraft {
     const qErr = this.alive ? qCmd - w.x : 0;
     this.trim = clamp(this.trim + PITCH_KI * gs * qErr * dt, -0.45, 0.45);
     const elev = clamp(-(PITCH_KP * gs * qErr + this.trim), -0.6, 0.6);
-    const ail = kA * s.roll;
+    // Rolling while the wing is loaded up swings the angle of attack round into sideslip, so the harder the pull,
+    // the less roll is on offer. Ease the stick forward and the full roll rate comes back.
+    const ail = kA * s.roll * (1 - ROLL_AOA * smoothstep(0.45, 1, this.alpha / sp.alphaLim));
     const rud = clamp(-kR * (1 + 0.5 * TUNE.skid) * s.yaw - (0.1 / (1 + TUNE.skid)) * w.y, -0.3, 0.3);   // ω.y term: yaw damper, weaker with more skid
 
     // Rough air, player only: the air itself moves, and the airframe responds through its own aerodynamics,
@@ -693,8 +698,14 @@ class Aircraft {
     }
     const k = 0.5 * rho * V;
     _F.x -= k * _vb.x * sp.sideArea / (1 + 0.6 * TUNE.skid); _F.y -= k * _vb.y * sp.vertArea;
+    // Sideways airflow over the rear fuselage. It grows with the square of the slide, so it is nothing in an
+    // ordinary skid but swings the nose back into the airflow once the fin has stalled, which is what stops
+    // a hard rolling pull from turning into a flat spin.
+    const aftX = _vb.x + w.y * sp.aftArm, aftF = -0.5 * rho * aftX * Math.abs(aftX) * sp.aftArea;
+    _F.x += aftF; _T.y += sp.aftArm * aftF;
     // Adverse yaw: the down-going aileron drags its wing back, so the nose swings away from the roll at first.
-    _T.y += ADV_YAW * TUNE.skid * k * V * sp.wing.S * sp.span * s.roll * (0.25 + Math.abs(this.alpha) * 3);
+    // Sized against the fin, so every type skids by a similar angle rather than a small-finned one sliding twice as far.
+    _T.y += ADV_YAW * TUNE.skid * k * V * sp.finAuth * s.roll * (0.25 + Math.abs(this.alpha) * 3);
     // Hard turning costs speed: extra drag once the wing is working well past cruise angle of attack.
     const aX = Math.max(0, Math.abs(this.alpha) - 0.1);
     // Closing the throttle also adds drag (an idling engine or a windmilling propeller), so cutting power slows you down.
@@ -894,7 +905,7 @@ const sound = {
 // ───────────────────────── game state ─────────────────────────
 const player = new Aircraft(PLANES.f16, true);
 const enemies = [];
-const game = { startMode: 'runway', airborne: false, needsService: false, state: 'menu', paused: false, wave: 0, kills: 0, waveT: 0, msg: '', msgT: 0, hitFlash: 0, shake: 0, gDim: 0, cockpit: false, time: 0 };
+const game = { startMode: 'runway', airborne: false, needsService: false, state: 'menu', paused: false, wave: 0, kills: 0, waveT: 0, msg: '', msgT: 0, hitFlash: 0, shake: 0, gDim: 0, cockpit: false, camLock: false, time: 0 };
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3();
 const UP = new V3(0, 1, 0);
 const _m4 = new THREE.Matrix4();
@@ -963,7 +974,10 @@ window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
-  if (e.code === 'KeyC') game.cockpit = !game.cockpit;
+  if (e.code === 'KeyC') {
+    if (game.cockpit) game.cockpit = false; else if (game.camLock) { game.camLock = false; game.cockpit = true; } else game.camLock = true;
+    say(game.cockpit ? 'Cockpit camera' : game.camLock ? 'Locked chase camera' : 'Chase camera', 1.5);
+  }
   if (e.code === 'KeyT') tunePanel.style.display = tunePanel.style.display === 'block' ? 'none' : 'block';
   if (e.code === 'KeyG') toggleGear();
   if (e.code === 'KeyP' && game.state !== 'menu') game.paused = !game.paused;
@@ -1236,7 +1250,7 @@ function simulate(dt) {
 }
 
 // ───────────────────────── camera / render sync ─────────────────────────
-function buffetOf(ac) { return ac.alive ? smoothstep(ac.spec.wing.stall - 0.03, ac.spec.wing.stall + 0.06, Math.abs(ac.alpha)) * smoothstep(30, 70, ac.speed) : 0; }
+function buffetOf(ac) { return ac.alive ? smoothstep(ac.spec.alphaStall - 0.03, ac.spec.alphaStall + 0.06, Math.abs(ac.alpha)) * smoothstep(30, 70, ac.speed) : 0; }
 
 function updateCamera(dt) {
   for (const ac of [player, ...enemies]) {
@@ -1260,6 +1274,13 @@ function updateCamera(dt) {
   if (game.cockpit && !player.gone) {
     camera.quaternion.copy(player.quat);
     camera.position.fromArray(player.spec.cam.eye).applyQuaternion(player.quat).add(player.pos);
+  } else if (game.camLock && !player.gone) {
+    // Locked chase: bolted on behind the aircraft, so the view turns exactly with it and the world moves instead.
+    camQ.copy(player.quat); camQ1.copy(camQ); camVel.copy(player.vel);
+    camera.quaternion.copy(camQ);
+    camera.position.set(0, player.spec.cam.h * TUNE.camDist, player.spec.cam.d * TUNE.camDist).applyQuaternion(camQ).add(player.pos);
+    const floor = groundAt(camera.position.x, camera.position.z) + 3;
+    if (camera.position.y < floor) camera.position.y = floor;
   } else {
     // Camera orientation lags the aircraft, so you see the jet roll and pitch against the view.
     // Aim between the nose and the flight path and bank only partly with the jet, so you can see the jet
@@ -1408,7 +1429,7 @@ function drawHUD() {
       if (p.onGround) { if (p.ctrl.brake || (p.ctrl.throttle < 0.05 && p.speed < 4)) text('WHEEL BRAKES', cx, cy + 90, 16, 'center', '#ffe27a'); }
       else if (blink && p.gear < 0.5 && (p.pos.y + p.vel.y * 3 < hAhead + 40 || (agl < 600 && sink > 60))) text('PULL UP', cx, cy + 90, 26, 'center', '#ff6a5a');
       else if (blink && p.gear < 0.5 && agl < 500 && p.speed < p.spec.vStall * 1.6 && p.ctrl.throttle < 0.6) text('GEAR UP', cx, cy + 90, 22, 'center', '#ffe27a');
-      else if (blink && (Math.abs(p.alpha) > p.spec.wing.stall + 0.01 || p.speed < p.spec.vStall * 1.05)) text('STALL', cx, cy + 90, 24, 'center', '#ffe27a');
+      else if (blink && (Math.abs(p.alpha) > p.spec.alphaStall + 0.01 || p.speed < p.spec.vStall * 1.05)) text('STALL', cx, cy + 90, 24, 'center', '#ffe27a');
       if (Math.hypot(p.pos.x, p.pos.z) > SIZE * 0.75) text('Leaving the combat area: turn back', cx, 64, 14, 'center', '#ffe27a');
     }
   }
@@ -1452,7 +1473,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Test hooks: lets the sim be stepped without rendering.
-window.sim = { TUNE, sound, scene, renderer, AIRFIELD, toggleGear, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v) => { ADV_YAW = v; }, PLANES, choose, player, enemies, game, simulate, groundAt, resetGame, spawnWave, keys };
+window.sim = { TUNE, sound, scene, renderer, AIRFIELD, toggleGear, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, PLANES, choose, player, enemies, game, simulate, groundAt, resetGame, spawnWave, keys };
 </script>
 </body>
 </html>
