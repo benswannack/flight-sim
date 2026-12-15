@@ -57,6 +57,8 @@ An original browser combat flight sim in three.js, in the spirit of 2000s flight
 - Spitfire main wheels are 3.0 m apart (real: 1.7 m), at the owner's suggestion. In 96 sloppy landings (fast, 8 degrees of bank, 4 m/s drift, with and without flare and brakes) it tipped onto a wingtip 18 times at the real width and never at 3.0 m.
 - A rudder interconnect for rolling about the flight path was tried and removed: it made Spitfire reversals worse.
 - Full-stick reversals at full pull still slide 23 to 27 degrees for a moment on all three planes, mostly from rolling about the nose at high AoA.
+- Enemy AI (`aiUpdate`) is a small state machine in `e.ai.state`: attack, break, valley, zoom, extend, flee. `ai.nerve` is the damage share at which a pilot panics for good: he flees low, fires wide from too far, freezes now and then, and only looks 2 s ahead for terrain. `lowGround` picks the lowest ground ahead, which is what valley running is. `chatter` shows radio calls. Enemy bullet damage is 0.35 of the player's.
+- AI scripted checks: a player glued 350 m behind an enemy makes it break and then run a valley at about 100 m AGL (panicked: 15 to 75 m) for a minute without hitting the ground. Time to kill a player who never evades is unchanged (19 to 34 s). A real two-sided dogfight has not been scripted.
 - Also in place: strong wheel brakes (B), pause and audio suspend on window blur (P to continue), rearm after landing, enemy AI waves.
 
 ## Known gaps

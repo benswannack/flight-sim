@@ -1122,7 +1122,7 @@ const sound = {
 // ───────────────────────── game state ─────────────────────────
 const player = new Aircraft(PLANES.f16, true);
 const enemies = [];
-const game = { startMode: 'runway', airborne: false, needsService: false, state: 'menu', paused: false, wave: 0, kills: 0, waveT: 0, msg: '', msgT: 0, hitFlash: 0, shake: 0, gDim: 0, cockpit: false, camLock: false, time: 0 };
+const game = { startMode: 'runway', airborne: false, needsService: false, state: 'menu', paused: false, wave: 0, kills: 0, waveT: 0, msg: '', msgT: 0, hitFlash: 0, shake: 0, gDim: 0, cockpit: false, camLock: false, chatT: -99, time: 0 };
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3();
 const UP = new V3(0, 1, 0);
 const _m4 = new THREE.Matrix4();
@@ -1159,7 +1159,9 @@ function spawnWave() {
     e.quat.setFromRotationMatrix(_m4.lookAt(e.pos, player.pos, UP));
     e.fwd(e.vel).multiplyScalar(e.spec.cruise);
     e.ctrl.throttle = e.spec.maxThrottle;
-    e.ai = { skill: Math.min(0.9, 0.5 + game.wave * 0.08 + Math.random() * 0.1), jink: new V3(), jinkT: 0, noise: new V3(), burst: 0 };
+    // nerve: the share of damage a pilot takes before he panics. boomer: slashes through and extends instead of turning.
+    e.ai = { skill: Math.min(0.9, 0.5 + game.wave * 0.08 + Math.random() * 0.1), nerve: 0.3 + Math.random() * 0.45, boomer: Math.random() < 0.4, side: i % 2 ? 1 : -1,
+      state: 'attack', stateT: 0, threatT: 0, freezeT: 0, flipT: 0, panicked: false, jink: new V3(), jinkT: 0, noise: new V3(), burst: 0 };
     enemies.push(e);
   }
   say(n === 1 ? `Wave ${game.wave}: one bandit, 12 o'clock` : `Wave ${game.wave}: ${n} bandits`, 3.5);
@@ -1297,6 +1299,28 @@ function aimPoint(shooter, target, out) {
   return out;
 }
 
+// Lowest ground within reach and roughly ahead. Steering for it over and over is what flying down a valley amounts to.
+const _lg = new V3();
+function lowGround(e, out, threat) {
+  const hdg = Math.atan2(e.vel.x, -e.vel.z);
+  let best = 1e9;
+  for (let k = -5; k <= 5; k++) {
+    const a = hdg + k * 0.26, dx = Math.sin(a), dz = -Math.cos(a), x2 = e.pos.x + dx * 1900, z2 = e.pos.z + dz * 1900;
+    const near = groundAt(e.pos.x + dx * 900, e.pos.z + dz * 900), far = groundAt(x2, z2);
+    let score = near + far + Math.abs(k) * 25;
+    if (far < 5) score += 200;                                             // open water is low but offers no cover
+    if (Math.hypot(x2, z2) > SIZE * 0.42) score += 500;                    // stay over the island
+    if (threat) score += 300 * Math.max(0, dx * threat.x + dz * threat.z); // and not back toward the threat
+    if (score < best) { best = score; out.set(dx, 0, dz); }
+  }
+  return out;
+}
+// Radio calls about what the enemy is doing. They never talk over a more important message or each other.
+function chatter(text) { if (game.msgT <= 0 && game.time - game.chatT > 6) { say(text, 2.5); game.chatT = game.time; } }
+
+// Each enemy pilot is in one of a few moods. attack: hunt the player. break: hard turns and reversals with the
+// player behind. valley: dive for low ground and run along it. zoom: trade speed for height. extend: open the
+// range after a pass, then come back. flee: a pilot whose nerve has gone, running low and away.
 function aiUpdate(e, dt) {
   const c = e.ctrl, ai = e.ai, p = player;
   const fwd = e.fwd(_a), toP = _b.copy(p.pos).sub(e.pos), dist = toP.length();
@@ -1305,33 +1329,81 @@ function aiUpdate(e, dt) {
   let attacking = false;
   c.throttle = e.spec.maxThrottle; c.brake = 0;
 
+  // Damage beyond a pilot's nerve makes him panic for the rest of the fight: he runs, shoots wildly from too far
+  // out, flies lower than is safe and sometimes just freezes.
+  const panic = 1 - e.hp / e.spec.hp > ai.nerve;
+  if (panic && !ai.panicked) { ai.panicked = true; ai.state = 'flee'; ai.stateT = 7 + Math.random() * 6; chatter('Bandit is hit and running'); }
+  const pf = p.fwd(_d), pNose = pf.dot(toP);   // −1 when the player's nose is right on this aircraft
+  const threatened = p.alive && dist < 1300 && pNose < -0.93 && fwd.dot(toP) < 0.3;
+  ai.threatT = threatened ? ai.threatT + dt : Math.max(0, ai.threatT - dt * 0.5);
+  ai.stateT -= dt; ai.freezeT -= dt;
+  if (ai.state === 'attack') {
+    if (ai.threatT > (panic ? 0.15 : 0.5)) {
+      const r = Math.random();
+      if (panic || r < 0.45) { ai.state = 'valley'; ai.stateT = 10 + Math.random() * 6; chatter('Bandit diving for the valley'); }
+      else if (r < 0.65 && e.speed > p.speed + 15) { ai.state = 'zoom'; ai.stateT = 4; }
+      else { ai.state = 'break'; ai.stateT = 5 + Math.random() * 3; ai.side = Math.random() < 0.5 ? -1 : 1; ai.flipT = 2 + Math.random() * 1.5; }
+    }
+    if (panic && ai.freezeT < -4 && Math.random() < dt * 0.25) ai.freezeT = 1 + Math.random() * 1.5;
+  } else if (ai.stateT <= 0) {
+    // Turning has not shaken him off, so try something else: reverse once more, or give up and run for the hills.
+    if (ai.state === 'break' && threatened) { if (Math.random() < 0.5) { ai.side = -ai.side; ai.stateT = 3; } else { ai.state = 'valley'; ai.stateT = 10 + Math.random() * 6; chatter('Bandit diving for the valley'); } }
+    else ai.state = 'attack';
+  }
+  const low = ai.state === 'valley' || ai.state === 'flee';
+
   const hNow = groundAt(e.pos.x, e.pos.z);
   const h2 = groundAt(e.pos.x + e.vel.x * 2, e.pos.z + e.vel.z * 2), h4 = groundAt(e.pos.x + e.vel.x * 4, e.pos.z + e.vel.z * 4);
-  const clearance = Math.min(e.pos.y - hNow, e.pos.y + e.vel.y * 2 - h2, e.pos.y + e.vel.y * 4 - h4);
+  // A panicking pilot in the weeds only looks two seconds ahead, which is how some of them meet a hillside.
+  const clearance = Math.min(e.pos.y - hNow, e.pos.y + e.vel.y * 2 - h2, low && panic ? 1e9 : e.pos.y + e.vel.y * 4 - h4);
+  const floor = low ? (panic ? 45 : 85) : 280;
 
-  if (clearance < 280) {
-    dir.set(e.vel.x, 0, e.vel.z).normalize(); dir.y = clearance < 120 ? 2 : 0.9;
+  if (clearance < floor) {
+    dir.set(e.vel.x, 0, e.vel.z).normalize(); dir.y = clearance < floor * 0.45 ? 2 : 0.9;
   } else if (!p.alive) {
     dir.set(fwd.x, 0, fwd.z).normalize().addScaledVector(_d.set(-fwd.z, 0, fwd.x), 0.3);
   } else if (e.speed < e.spec.vStall * 1.5) {
     dir.set(e.vel.x, 0, e.vel.z).normalize(); dir.y = -0.25;
+  } else if (ai.freezeT > 0) {
+    dir.set(fwd.x, 0, fwd.z).normalize();
+  } else if (low) {
+    lowGround(e, dir, ai.state === 'flee' || threatened ? toP : null);
+    dir.y = clamp((Math.max(hNow, h2) + (panic ? 75 : 120) - e.pos.y) / 500, -0.45, 0.35);
+  } else if (ai.state === 'break') {
+    if ((ai.flipT -= dt) <= 0) { ai.side = -ai.side; ai.flipT = 2 + Math.random() * 2; }
+    dir.set(e.vel.x, 0, e.vel.z).normalize(); dir.addScaledVector(_d.set(-dir.z, 0, dir.x), ai.side * 3).normalize(); dir.y = ai.jink.y * 0.5;
+  } else if (ai.state === 'zoom') {
+    dir.set(fwd.x, 0, fwd.z).normalize(); dir.y = 0.9;
+  } else if (ai.state === 'extend') {
+    dir.set(-toP.x, 0, -toP.z).normalize(); dir.y = 0.15;
   } else if (dist < 200) {
     dir.copy(toP).multiplyScalar(-1); dir.y += 0.6;
+    // After a close pass an energy fighter keeps going and comes back with speed; a turn fighter hauls straight round.
+    if (ai.boomer) { ai.state = 'extend'; ai.stateT = 3 + Math.random() * 2; }
   } else {
     attacking = true;
     ai.jinkT -= dt;
     if (ai.jinkT <= 0) {
       ai.jinkT = 0.8 + Math.random() * 1.2;
       ai.jink.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
-      ai.noise.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.05 * (1.2 - ai.skill));
+      ai.noise.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar((panic ? 0.22 : 0.05) * (1.2 - ai.skill));
     }
-    if (dist < 1600) aimPoint(e, p, dir).sub(e.pos); else dir.copy(p.pos).sub(e.pos);
+    if (dist < 1600) aimPoint(e, p, dir).sub(e.pos);
+    else {
+      // Far out, wingmen come in from either side instead of in a queue.
+      dir.copy(p.pos).sub(e.pos);
+      if (dist > 2200 && enemies.length > 1) dir.addScaledVector(_d.set(-toP.z, 0, toP.x), ai.side * 800);
+    }
     dir.normalize().add(ai.noise);
-    // Player sitting on our six with guns on: jink instead of flying a predictable turn.
-    const pf = p.fwd(_d);
-    if (dist < 900 && pf.dot(toP) < -0.96 && fwd.dot(toP) < 0) dir.addScaledVector(ai.jink, 0.9);
     const closing = _d.copy(e.vel).sub(p.vel).dot(toP);
     if (dist < 450 && closing > 25) { c.throttle = 0.3; c.brake = 1; }
+    if (dist < 900 && pNose > 0.5 && fwd.dot(toP) > 0.95) chatter('Bandit on your six!');
+  }
+  // The break and the valley run both get an unpredictable wobble on top.
+  if (ai.state !== 'attack' && clearance >= floor) {
+    ai.jinkT -= dt;
+    if (ai.jinkT <= 0) { ai.jinkT = 0.7 + Math.random(); ai.jink.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); }
+    if (threatened && !low) dir.addScaledVector(ai.jink, 0.35);
   }
   dir.normalize();
 
@@ -1347,13 +1419,15 @@ function aiUpdate(e, dt) {
     roll = clamp(rollErr * 2.5, -1, 1);
     pitch = clamp(off * 4, 0, 1) * Math.max(0, Math.cos(rollErr)) ** 2;
   }
-  const maxPull = clearance < 280 ? 1 : ai.skill;
+  const maxPull = clearance < floor || ai.state !== 'attack' || panic ? 1 : ai.skill;
   pitch = Math.min(pitch, maxPull, (e.spec.alphaLim + 0.04 - e.alpha) * 12);   // stay just short of the stall
   c.pitch = clamp(pitch, -1, 1); c.roll = roll; c.yaw = yaw;
 
+  // A steady pilot waits for a clean shot inside gun range. A panicking one hoses rounds from too far and too wide.
+  const range = panic ? 1100 : 700, cone = panic ? 0.11 : 0.03 + (1 - ai.skill) * 0.03;
   ai.burst -= dt;
-  if (attacking && dist < 600 && off < 0.035 && ai.burst <= 0) ai.burst = 0.5;
-  c.fire = attacking && ai.burst > 0 && dist < 750;
+  if (attacking && dist < range && off < cone && ai.burst <= 0) ai.burst = panic ? 1.2 : 0.6;
+  c.fire = attacking && ai.burst > 0 && dist < range * 1.15;
 }
 
 // ───────────────────────── simulation ─────────────────────────
@@ -1369,7 +1443,7 @@ function fireGuns(ac, dt) {
     ac.gunCd += 1 / rate; ac.ammo = Math.max(0, ac.ammo - gun.rof / rate);
     ac.fwd(_a);
     const v = new V3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(gun.spread).add(_a).multiplyScalar(gun.speed).add(ac.vel);
-    bullets.push({ p: ac.pos.clone().addScaledVector(_a, ac.spec.length / 2 + 1), v, life: 2.2, owner: ac, dmg: gun.dmg * (ac.isPlayer ? 1 : 0.25) });
+    bullets.push({ p: ac.pos.clone().addScaledVector(_a, ac.spec.length / 2 + 1), v, life: 2.2, owner: ac, dmg: gun.dmg * (ac.isPlayer ? 1 : 0.35) });
     if (ac.isPlayer) { sound.burst(900 + Math.random() * 500, 0.07, 0.35); game.shake = Math.max(game.shake, 0.12); }
     else if (ac.pos.distanceTo(player.pos) < 1500) sound.burst(500, 0.06, 0.12);
   }
