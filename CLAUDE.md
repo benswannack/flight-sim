@@ -1,0 +1,58 @@
+# Flight sim
+
+An original browser combat flight sim in three.js, in the spirit of 2000s flight sims. The whole game is `index.html`.
+
+## Goal
+
+- Plane handling that is semi-realistic and feels good. The owner judges by feel and has said handling felt "toylike, not weighty"; GTA V plane physics were cited as fun.
+- Flying any plane should be fun and feel fast, including slow ones like the Spitfire.
+- Interesting missions that need handling skill, dogfighting and different weapons.
+- Stay original: no recreation of a specific existing game's name, liveries, levels, art or music.
+
+## Working with the owner
+
+- The owner is not a game developer. Explain in plain terms.
+- Reports lead with a one or two sentence summary, then what needs their attention. Keep them short.
+- They cannot see a cloud preview. Say when something is pushed and worth pulling to fly locally.
+- You cannot fly it. Verify with scripted numbers and say plainly that hand-flown feel is unverified.
+- Code comments explain why, not what. Commit titles are short sentence case.
+
+## Run and test
+
+- No build. `python3 -m http.server 8765`, open `http://localhost:8765`. three.js r160 loads from unpkg through an importmap.
+- `window.sim` exposes `TUNE`, `sound`, `PLANES`, `choose`, `player`, `enemies`, `game`, `simulate`, `groundAt`, `resetGame`, `spawnWave`, `keys`, `toggleGear`, `AIRFIELD`.
+- Step physics with `sim.simulate(1/60)` in a loop; requestAnimationFrame does not run in real time in a hidden or headless page. Set `sim.sound.muted = true` while testing.
+- For handling changes, measure all three planes: takeoff time, touchdown sink against `gear.maxSink`, slip angle, speed bleed in a turn, idle sink rate.
+
+## Architecture
+
+- Custom 6-DOF rigid body, 120 Hz substeps, per-surface aerodynamics (two wing halves, tail, fin), stall blend, induced drag.
+- Body axes: forward -Z, right +X, up +Y. Inertia is `sp.I = [pitch, yaw, roll]`.
+- Fly-by-wire pitch-rate PI loop (`PITCH_KP` 1.3, `PITCH_KI` 6, `PITCH_LEAD` 0.05) with g command and AoA/g soft limits. A bank term makes hands-off flight carry 1 g only, so a banked plane left alone sinks.
+- Planes are data in `PLANES` (`f16`, `a10`, `spitfire`). `derive()` gets lift slope from aspect ratio and solves drag from top speed through `sp.thrustAt`. `deriveGear()` handles nose-wheel and taildragger (`sp.sitPitch`). Propeller thrust is `min(static, eta*power/V)`.
+- Terrain: 36 km island, 600 grid (60 m cells), domain-warped fbm with river valleys (`terrainFn`, `RIVER`), auto-sited airfield, baked sun shadows (`SHADE`, `shadeAt`), seabed under a transparent water sheet.
+- Rendering: ACES tone mapping, sky-dome shader, instanced billboard clouds, blob shadows, air streaks, speed cues scaled by `sp.vRef`.
+- `TUNE` / `TUNE_DEFS` drive a live slider panel (T key), saved to localStorage `flightTune2`. Includes camera sliders plus `pitchSnap`, `rollSnap`, `rollInertia`, `sink`, `skid`, `gust`, `camWeight`.
+- Camera: two-stage follower, grey-out vignette, touchdown thump, wingtip vapour.
+
+## State of handling (scripted results)
+
+- Turns sink and skid (adverse yaw, weaker yaw damper, less side area); hard turns bleed speed through AoA drag.
+- Idle throttle adds drag; gear drag raised; ground cushion in the last 14 m gear-down; low-altitude attitude cap and no-climb-at-idle rule stop flare ballooning.
+- All three planes survive an idle approach with no flare, a held full flare, and rough air. Touchdown sink 1.6 to 5.9 m/s against limits 6.5 to 8.5.
+- Takeoff: F-16 10.1 s, A-10 19.3 s, Spitfire 15.2 s.
+- An AoA approach trim was tried and removed: it caused porpoising.
+- Also in place: strong wheel brakes (B), pause and audio suspend on window blur (P to continue), rearm after landing, enemy AI waves.
+
+## Known gaps
+
+- Frame rate on modest machines is unmeasured (about 1.5M triangles).
+- Top speeds measured 5 to 8 percent under target in a crude test.
+- Camera feel and grey-out were never checked visually.
+
+## Open ideas (none started, owner has not chosen)
+
+- Missiles and countermeasures
+- Per-component damage
+- Mission system
+- Side-by-side comparison against JSBSim's F-16 flight model
