@@ -39,7 +39,7 @@ An original browser combat flight sim in three.js, in the spirit of 2000s flight
 - Moving surfaces are hinged cut-outs listed in `userData.moving` with a mix of flap, roll, elev and rud. Ailerons and rudder follow `ac.stick`; elevators follow `ac.elev`, the smoothed fly-by-wire tail command. The F-16 has flaperons and an all-moving tail.
 - The owner calls all moving wing surfaces "flaps". Landing flaps still lower with the gear on G because the physics ties flap lift to `ac.gear`.
 - Rendering: ACES tone mapping, sky-dome shader, instanced billboard clouds, blob shadows, air streaks, speed cues scaled by `sp.vRef`.
-- `TUNE` / `TUNE_DEFS` drive a live slider panel (T key), saved to localStorage `flightTune2`. Includes camera sliders plus `pitchSnap`, `rollSnap`, `rollInertia`, `sink`, `skid`, `gust`, `camWeight`.
+- `TUNE` / `TUNE_DEFS` drive a live slider panel (T key), saved to localStorage `flightTune2`. Includes camera sliders plus `pitchSnap`, `rollSnap`, `rollInertia`, `sink`, `skid`, `gust`, `carry`, `grip`, `camWeight`.
 - Camera: C cycles chase (two-stage follower), locked behind (rigid, `game.camLock`) and cockpit. Grey-out vignette, touchdown thump, wingtip vapour.
 
 ## State of handling (scripted results)
@@ -57,6 +57,11 @@ An original browser combat flight sim in three.js, in the spirit of 2000s flight
 - Spitfire main wheels are 3.0 m apart (real: 1.7 m), at the owner's suggestion. In 96 sloppy landings (fast, 8 degrees of bank, 4 m/s drift, with and without flare and brakes) it tipped onto a wingtip 18 times at the real width and never at 3.0 m.
 - A rudder interconnect for rolling about the flight path was tried and removed: it made Spitfire reversals worse.
 - Full-stick reversals at full pull still slide 23 to 27 degrees for a moment on all three planes, mostly from rolling about the nose at high AoA.
+- Owner feedback after missiles: jets not snappy enough, no sense of momentum on release (especially rolling out of a turn), wants tighter turns; "a really fast heavy machine", not "a particle that goes in straight lines".
+- Roll is now a rate command (`ROLL_FB` 2, aileron over-deflection capped at `ROLL_MAX` 1.7). Time to 90 percent roll rate: F-16 0.42 s (was 0.92), A-10 0.27, Spitfire 0.17. After a 1.2 s roll the F-16 coasts 39 degrees on release (was 103). Hands-off bank creep is gone.
+- Pull eases off slowly on release (`TUNE.carry`, "Follow-through"): the nose keeps coming round for about 0.3 s (was 0.07). A quick pitch tap now moves the nose 7 to 9 degrees (was 3.7), which may hurt gun aiming.
+- `GRIP` 0.35 with `TUNE.grip` adds wing lift in the upper AoA range without extra drag, off with the gear down (it made the flare float). AoA drag in hard turns cut from 1.1 to 0.7. Steady pull at cruise: F-16 7.2 g and 19 deg/s (was 5.6 and 13), A-10 3.5 g (2.8), Spitfire 4.7 g (3.7).
+- After these: no spins and AoA under the stall in all abuse cases, but scissors slip peaks rose to 28 to 34 degrees. Held-flare landings: Spitfire 24, F-16 20, A-10 21 of 24, the rest overran rather than crashed. One valley-running enemy in nine flew into the ground.
 - Enemy AI (`aiUpdate`) is a small state machine in `e.ai.state`: attack, break, valley, zoom, extend, flee. `ai.nerve` is the damage share at which a pilot panics for good: he flees low, fires wide from too far, freezes now and then, and only looks 2 s ahead for terrain. `lowGround` picks the lowest ground ahead, which is what valley running is. `chatter` shows radio calls. Enemy bullet damage is 0.35 of the player's.
 - AI scripted checks: a player glued 350 m behind an enemy makes it break and then run a valley at about 100 m AGL (panicked: 15 to 75 m) for a minute without hitting the ground. Time to kill a player who never evades is unchanged (19 to 34 s). A real two-sided dogfight has not been scripted.
 - Weapons beyond guns live in `STORE`, `launch`, `dropFlare`, `fireStores`, `updateStores`, `updateLock`. F fires, X drops flares. F-16 and A-10 carry 4 heat-seeking missiles and 30 flares; the Spitfire carries 8 unguided rockets and no flares. Each plane's load is `stores` and `flares` in `PLANES`.
