@@ -37,7 +37,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 15 Dec · missions 4</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 15 Dec · missions 5</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1478,6 +1478,15 @@ function autoTakeoff(ac, side) {
   if (agl(ac) > 40 && !ac.onGround) { ac.gearDown = false; return true; }
   return false;
 }
+// Rubber band for a leader the player has to follow: he matches the player's speed, a little faster when the
+// player is closer than `want` metres and a little slower when further back, so the gap settles instead of
+// the player sailing past or being left behind. The answer drifts toward that over a second or two so it never jerks.
+function paceSpeed(ac, want, lo, hi) {
+  const gap = ac.pos.distanceTo(player.pos), c = ac.spec.cruise;
+  const v = player.onGround || gap > 1500 ? lo * c : clamp(player.speed + (want - gap) * 0.2, lo * c, hi * c);
+  ac.paceV = ac.paceV === undefined ? v : ac.paceV + (v - ac.paceV) * 0.012;
+  return ac.paceV;
+}
 function leaderOnRunway(spec) {
   const f = spawnFriend(spec, _m1.set(player.pos.x + 14, AIRFIELD.h - spec.gear.main[1] - 0.2, player.pos.z - 160), _m2.set(0, 0, 0));
   f.ctrl.throttle = 0; f.thr = 0; f.gearDown = true; f.gear = 1;
@@ -1521,7 +1530,7 @@ const MISSIONS = [
         if (m.k === m.route.length - 1 && hdist(ac.pos, wp) < 500) m.end = true;
         // There is no way out of the far end for an autopilot, so he is taken out of the world there instead of being left to hit the wall.
         if (m.end) { scene.remove(ac.mesh); if (ac.shadow) scene.remove(ac.shadow); friends.splice(friends.indexOf(ac), 1); return; }
-        gentleFly(ac, Math.atan2(wp.x - ac.pos.x, -(wp.z - ac.pos.z)), wp.y, ac.spec.cruise * (gap > 1200 ? 0.6 : 0.85), 1.15, 40, 18, 1.3);
+        gentleFly(ac, Math.atan2(wp.x - ac.pos.x, -(wp.z - ac.pos.z)), wp.y, paceSpeed(ac, 150, 0.62, 0.98), 1.15, 40, 18, 1.3);
       };
       m.objective = 'Take off after him';
     },
@@ -1558,7 +1567,7 @@ const MISSIONS = [
         const hd = hdist(ac.pos, wp);
         if (m.k < m.route.length && (hd < 450 || (hd < 900 && (wp.x - ac.pos.x) * ac.vel.x + (wp.z - ac.pos.z) * ac.vel.z < 0))) m.k++;
         // He flies a little slower than the type can, so that a wingman who took off behind him catches up.
-        const gap = ac.pos.distanceTo(player.pos), v = ac.spec.cruise * (gap > 900 ? 0.52 : 0.72);
+        const v = paceSpeed(ac, 250, 0.5, 0.95);
         gentleFly(ac, Math.atan2(wp.x - ac.pos.x, -(wp.z - ac.pos.z)) + (m.k >= m.route.length ? 0.5 : 0), wp.y, v, 1.1, 90);
       };
       m.objective = 'Take off after your leader';
