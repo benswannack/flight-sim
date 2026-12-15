@@ -460,6 +460,15 @@ function loftGeo(st, L, seg = 14) {
   g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
+// The top half of a body, for canopies: stations are [z, half-width, height, base height, squareness]. Faceted
+// rather than smooth, so the glazing reads as flat panes meeting at edges.
+function hoodGeo(st, seg = 6) {
+  const ring = ([z, w, h, y, n = 2]) => { const r = []; for (let i = 0; i <= seg; i++) { const a = (i / seg) * Math.PI, c = Math.cos(a), e = 2 / n; r.push([w * Math.sign(c) * Math.abs(c) ** e, y + h * Math.sin(a) ** e, z]); } return r; };
+  const pos = [];
+  for (let k = 0; k < st.length - 1; k++) { const A = ring(st[k]), B = ring(st[k + 1]); for (let i = 0; i < seg; i++) pos.push(...A[i], ...A[i + 1], ...B[i], ...A[i + 1], ...B[i + 1], ...B[i]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  return g;
+}
 // A panel cut from an outline. 'wing': the outline is [x, z] and it lies flat, thicker at the root than the tip,
 // coloured from the plan views (material slots: top, underside, edges). 'fin': the outline is [z, y] and it
 // stands upright, coloured from the side view.
@@ -494,7 +503,8 @@ function makeModel(spec, enemy) {
   const grp = new THREE.Group(), glows = [], moving = [], L = spec.texL, half = spec.span / 2, skin = planeSkin(spec, enemy);
   const flat = (hex) => new THREE.MeshLambertMaterial({ color: hex });
   const dark = flat(0x1d2024), metal = flat(0x5b6066), hole = new THREE.MeshBasicMaterial({ color: 0x07090b, side: THREE.DoubleSide });
-  const glass = new THREE.MeshPhongMaterial({ color: 0x0d1721, specular: 0x50606e, shininess: 60 });
+  const glass = new THREE.MeshPhongMaterial({ color: 0x1b2a36, specular: 0x8fa3b5, shininess: 35, flatShading: true });
+  const frame = new THREE.MeshLambertMaterial({ color: 0x2b3035, flatShading: true });
   const wingM = [skin.top, skin.bot, skin.bot], sideM = [skin.side, skin.side, skin.side], underM = [skin.bot, skin.bot, skin.bot];
   const add = (g, m, x = 0, y = 0, z = 0) => { const me = new THREE.Mesh(g, m); me.position.set(x, y, z); grp.add(me); return me; };
   const tube = (rRear, rFront, len, seg = 14) => new THREE.CylinderGeometry(rRear, rFront, len, seg).rotateX(Math.PI / 2);
@@ -503,7 +513,13 @@ function makeModel(spec, enemy) {
   const wingGeo = (pts, mir, t) => plateGeo(mir ? pts.map(([x, z]) => [-x, z]) : pts, 'wing', L, t[0], t[1], half);
   const pair = (pts, y, t, m = wingM) => { for (const mir of [false, true]) add(wingGeo(pts, mir, t), m, 0, y); };
   const fin = (pts, x = 0, t = 0.12) => add(plateGeo(pts, 'fin', L, t), sideM, x);
-  const canopy = (x, y, z, sx, sy, sz) => add(new THREE.SphereGeometry(1, 12, 8), glass, x, y, z).scale.set(sx, sy, sz);
+  // Glazing from stations, plus a metal frame hoop standing just proud of the glass at each listed position.
+  const canopy = (st, bows) => {
+    const at = (z) => { let k = 0; while (k < st.length - 2 && st[k + 1][0] < z) k++; const a = st[k], b = st[k + 1], t = (z - a[0]) / (b[0] - a[0]); return a.map((v, i) => (i === 0 ? z : (v + ((b[i] ?? 2) - (a[i] ?? 2)) * t) * (i === 1 || i === 2 ? 1.05 : 1))); };
+    add(hoodGeo(st), glass);
+    for (const z of bows) add(hoodGeo([at(z - 0.04), at(z + 0.04)]), frame);
+    add(hoodGeo(st.map(([z, w, h, y, n]) => [z, w * 1.04, 0.05, y, n])), frame);   // sill
+  };
   const glow = (r, x, y, z) => glows.push(add(new THREE.CircleGeometry(r, 12), new THREE.MeshBasicMaterial({ color: 0xffa040, side: THREE.DoubleSide }), x, y, z));
   // Moving surfaces are slices of a wing, tailplane or fin on a hinge along their front edge. pts: the two hinge
   // points first, then the trailing edge. Each entry in `moving` says how far the piece swings per unit of flap,
@@ -526,7 +542,7 @@ function makeModel(spec, enemy) {
     add(new THREE.CircleGeometry(1, 14), hole, 0, -0.72, -3.46).scale.set(0.45, 0.25, 1);
     add(tube(0.47, 0.57, 0.75), dark, 0, 0.04, 6.25);   // nozzle
     add(tube(0.018, 0.03, 1.0, 6), metal, 0, 0, -7.9);  // pitot
-    canopy(0, 0.6, -3.5, 0.48, 0.5, 1.9);
+    canopy([[-5.4, 0.06, 0.02, 0.3], [-4.9, 0.3, 0.4, 0.4, 2.4], [-4.2, 0.42, 0.6, 0.5, 2.4], [-3.3, 0.45, 0.64, 0.58, 2.4], [-2.5, 0.4, 0.5, 0.6, 2.4], [-1.5, 0.16, 0.14, 0.62]], [-2.5]);   // one-piece bubble, a single bow behind the seat
     pair([[0.75, -1.2], [4.72, 2.3], [4.72, 3.1], [3.4, 3.27], [3.4, 2.47], [1.0, 2.77], [1.0, 3.57], [0.75, 3.6]], 0.04, wt);   // notched for the flaperon
     pair([[0.6, -4.3], [1.45, -1.2], [0.6, -1.2]], 0.04, tt);   // strakes ahead of the wing
     hinge([[1.03, 2.77], [3.37, 2.47], [3.37, 3.27], [1.03, 3.57]], 0.04, wt, { flap: 0.6, roll: 0.3 });   // flaperons: one surface does both jobs
@@ -543,7 +559,7 @@ function makeModel(spec, enemy) {
     const wt = [0.3, 0.05], tt = [0.09, 0.05];
     body([[-3.75, 0.33, 0.35, 0], [-3.2, 0.45, 0.5, -0.02], [-1.5, 0.5, 0.6, -0.02], [-0.2, 0.5, 0.66, 0], [1, 0.46, 0.62, 0.02], [3, 0.31, 0.45, 0.08], [5, 0.13, 0.25, 0.16], [6.0, 0.03, 0.1, 0.2]]);
     add(cone(0.33, 0.95), flat(enemy ? 0x8a2a2a : 0x23272b), 0, 0, -4.22);   // spinner
-    canopy(0, 0.58, 0.45, 0.34, 0.42, 1.0);
+    canopy([[-0.42, 0.14, 0.02, 0.56], [-0.02, 0.3, 0.44, 0.56, 3.2], [0.92, 0.32, 0.47, 0.56, 2.6], [1.0, 0.3, 0.43, 0.55, 2.6], [1.95, 0.18, 0.16, 0.5]], [-0.02, 0.96, 1.45]);   // raked windscreen, sliding hood, fixed rear glazing
     add(new THREE.BoxGeometry(0.03, 0.5, 0.09), metal, 0, 0.95, 1.6);   // aerial mast
     // Elliptical wing and tailplane, traced as a polyline, with the aileron and elevator cut out of their trailing edges.
     const ellipse = (hs, z0, chord, lead) => { const pts = []; for (let i = 0; i <= 10; i++) { const t = (i / 10) * Math.PI; pts.push([0.3 + (hs - 0.3) * Math.sin(t), z0 + chord * (0.5 - 0.5 * Math.cos(t)) - lead * chord * Math.sin(t)]); } return pts; };
@@ -571,7 +587,7 @@ function makeModel(spec, enemy) {
     const wt = [0.34, 0.14], tt = [0.14, 0.14];
     body([[-7.9, 0.04, 0.05, -0.15], [-7.3, 0.3, 0.36, -0.1], [-6.1, 0.58, 0.68, -0.02, 2.4], [-4.6, 0.74, 0.9, 0.05, 2.6], [-2, 0.82, 0.95, 0.05, 2.6], [1, 0.8, 0.9, 0.05, 2.6], [4, 0.6, 0.7, 0.1, 2.4], [6.4, 0.36, 0.4, 0.2], [7.5, 0.14, 0.2, 0.25]]);
     add(tube(0.13, 0.13, 1.0, 8), dark, 0, -0.42, -7.75);   // the gun
-    canopy(0, 0.92, -4.0, 0.5, 0.58, 1.45);
+    canopy([[-5.7, 0.1, 0.03, 0.56], [-5.15, 0.36, 0.42, 0.66, 3], [-4.5, 0.46, 0.62, 0.78, 2.6], [-3.6, 0.47, 0.66, 0.84, 2.4], [-2.9, 0.4, 0.44, 0.88, 2.4], [-2.3, 0.16, 0.08, 0.9]], [-5.15, -4.45, -2.9]);
     pair([[0.8, -1.4], [8.75, -0.5], [8.75, 1.1], [8.5, 1.12], [8.5, 0.52], [6.2, 0.69], [6.2, 1.29], [6.0, 1.31], [6.0, 0.56], [3.3, 0.76], [3.3, 1.51], [0.8, 1.7]], -0.5, wt);   // notched for flap and aileron
     hinge([[3.33, 0.76], [5.97, 0.56], [5.97, 1.31], [3.33, 1.51]], -0.5, wt, { flap: 0.7 });
     hinge([[6.23, 0.69], [8.47, 0.52], [8.47, 1.12], [6.23, 1.29]], -0.5, wt, { roll: 0.35 });
