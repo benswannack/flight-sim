@@ -22,6 +22,7 @@
   #planes button:hover, #missionList button:hover:not(:disabled) { background: rgba(95, 220, 122, 0.18); }
   #missionList button:disabled { opacity: 0.4; cursor: default; }
   #missionList small { float: right; color: #ffe27a; }
+  #missionList h3 { margin: 10px 0 0; color: #ffe27a; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; font-weight: normal; }
   #planes b, #missionList b { display: block; color: #7dff9a; font-size: 15px; margin-bottom: 4px; }
   #start .box { max-height: 94vh; overflow-y: auto; box-sizing: border-box; max-width: 560px; padding: 28px 36px; border: 1px solid #5fdc7a; background: rgba(0, 0, 0, 0.45); }
   #start h1 { margin: 0 0 14px; font-size: 22px; letter-spacing: 3px; color: #7dff9a; }
@@ -37,7 +38,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · rails</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · skills and missions</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -45,7 +46,7 @@
     <div id="planes"></div>
   </div>
   <div id="missions" style="display:none">
-    <p style="color:#7dff9a">Fly them in order. Progress is saved in this browser.</p>
+    <p style="color:#7dff9a">Skills are short drills, missions are the set pieces. Each list unlocks in order. Progress is saved in this browser.</p>
     <div id="missionList"></div>
   </div>
   <details id="controls"><summary>Controls</summary>
@@ -1311,7 +1312,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Enter' && game.state !== 'menu') {
     game.paused = false;
     if (game.mode !== 'mission') resetGame();
-    else { const i = MISSIONS.indexOf(game.m.def); startMission(MISSIONS[game.state === 'won' && i + 1 < MISSIONS.length ? i + 1 : i].id); }
+    else { const all = groupOf(game.m.def), i = all.indexOf(game.m.def); startMission(all[game.state === 'won' && i + 1 < all.length ? i + 1 : i].id); }
   }
   if (/^Digit\d$/.test(e.code)) { const d = +e.code[5]; player.ctrl.throttle = d === 0 ? 1 : d / 10; }
 });
@@ -1400,40 +1401,10 @@ function missionEnd(m, win, text) {
     game.state = 'won';
     const old = progress.done[m.def.id], best = old ? Math.min(old.best, m.t) : m.t;
     progress.done[m.def.id] = { best }; saveProgress();
-    const last = MISSIONS.indexOf(m.def) === MISSIONS.length - 1;
-    say(`${text}  Mission complete in ${mmss(m.t)}.  ${last ? 'That was the last one. N for the menu' : 'Enter for the next mission'}`, 1e9);
+    const all = groupOf(m.def), last = all.indexOf(m.def) === all.length - 1, skill = m.def.group === 'skill';
+    say(`${text}  ${skill ? 'Skill passed' : 'Mission complete'} in ${mmss(m.t)}.  ${last ? 'That was the last one here. N for the menu' : 'Enter for the next'}`, 1e9);
   } else { game.state = 'failed'; say(`Mission failed: ${text}. Enter to try again, N for the menu`, 1e9); }
   m.nav = null; m.progress = null; m.objective = '';
-}
-// Low ground strung together from the far end of the runway: a route a formation can follow along a valley floor.
-// Several first headings are walked and ranked by how far the ground rises on both sides, so the deepest valley
-// within reach wins. rank 1 gives the runner-up, for a mission that should not reuse the same valley.
-const routeCache = [];
-function valleyRoute(rank = 0, steps = 11, stride = 900) {
-  if (!routeCache.length) {
-    for (let h0 = -1.4; h0 <= 1.41; h0 += 0.35) {
-      const pts = []; let x = AIRFIELD.x, z = AIRFIELD.z - AIRFIELD.len / 2 - 1200, hdg = h0, depth = 0, wet = 0;
-      for (let k = 0; k < steps; k++) {
-        let best = 1e9, bh = hdg;
-        for (const dh of [0, -0.26, 0.26, -0.52, 0.52, -0.8, 0.8]) {
-          const h = hdg + dh; let cost = Math.abs(dh) * 25;
-          for (const r of [0.33, 0.66, 1]) { const g = groundAt(x + Math.sin(h) * stride * r, z - Math.cos(h) * stride * r); cost += g < 1 ? 400 : g; }
-          // Looking a second stride ahead keeps it from walking into a dead end.
-          cost += 0.5 * groundAt(x + Math.sin(h) * stride * 2, z - Math.cos(h) * stride * 2);
-          if (Math.abs(h) > 1.9) cost += 300;   // never double back toward the airfield
-          if (cost < best) { best = cost; bh = h; }
-        }
-        hdg = bh; x += Math.sin(hdg) * stride; z -= Math.cos(hdg) * stride;
-        let top = 0; for (const [ox, oz] of [[0, 0], [250, 0], [-250, 0], [0, 250], [0, -250]]) top = Math.max(top, groundAt(x + ox, z + oz));
-        const g = groundAt(x, z), wall = Math.min(groundAt(x + Math.cos(hdg) * 800, z + Math.sin(hdg) * 800), groundAt(x - Math.cos(hdg) * 800, z - Math.sin(hdg) * 800));
-        if (k > 0) depth += Math.min(400, wall - g); if (g < 1) wet++;
-        pts.push(new V3(x, top + 120, z));
-      }
-      routeCache.push({ pts, score: depth / (steps - 1) - wet * 60 });
-    }
-    routeCache.sort((a, b) => b.score - a.score);
-  }
-  return routeCache[Math.min(rank, routeCache.length - 1)].pts;
 }
 // The hardest low-level run within reach: the most shut-in spot for 9 km around is found (ground far below the
 // hills on both sides of it), then the cheapest path there from `from`, where height is what costs. The result
@@ -1488,19 +1459,15 @@ function paceSpeed(ac, want, lo, hi) {
   ac.paceV = ac.paceV === undefined ? v : ac.paceV + (v - ac.paceV) * 0.012;
   return ac.paceV;
 }
-// Puts an aircraft on a scripted flight path: a fixed smooth line through `route`, joined on from wherever he is now.
-// An autopilot flying the real physics through a canyon either flies timidly or sooner or later meets a wall. On the
-// line he cannot, so he can be flown as fast and as low as a good pilot would. He still looks flown: he banks
-// for each bend by what the speed and the tightness of the bend call for, rolls in a little early, and slows for
-// the bends that would need more than a hard turn. `pace()` gives the speed wanted; `onEnd` runs at the end of the line.
-function startRail(ac, route, pace, onEnd) {
-  const fw = ac.vel.clone().normalize(), G = 9.81, STEP = 25, maxBank = 1.33;
-  let k = 0; while (k < route.length - 2 && (hdist(ac.pos, route[k]) < 700 || (route[k].x - ac.pos.x) * fw.x + (route[k].z - ac.pos.z) * fw.z < 0)) k++;
-  const curve = new THREE.CatmullRomCurve3([ac.pos.clone(), ac.pos.clone().addScaledVector(fw, 250), ...route.slice(k).map(q => q.clone())], false, 'centripetal');
-  const L = curve.getLength(), N = Math.ceil(L / STEP), P = curve.getSpacedPoints(N), ds = L / N;
-  // The corners left by the route's own points are rounded off first, or each one would be a jolt at speed. The first point stays where he is.
+// Scripted flight paths. An autopilot flying the real physics through a canyon either flies timidly or sooner or
+// later meets a wall; on a fixed line an aircraft cannot, so it can be flown as fast and as low as a good pilot would.
+// makeLine turns a list of points into the line: corners rounded, heights eased to stay 35 m clear of the ground,
+// and for every stretch how sharply it bends and how fast it can be taken.
+function makeLine(pts, spec, maxBank = 1.33) {
+  const G = 9.81, curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  const L = curve.getLength(), N = Math.ceil(L / 25), P = curve.getSpacedPoints(N), ds = L / N;
+  // The corners left by the points themselves are rounded off first, or each one would be a jolt at speed. The first point stays put.
   for (let r = 0; r < 10; r++) { const c = P.map(q => q.clone()); for (let i = 1; i < N; i++) { P[i].x = (c[i - 1].x + 2 * c[i].x + c[i + 1].x) / 4; P[i].z = (c[i - 1].z + 2 * c[i].z + c[i + 1].z) / 4; } }
-  // Height: the dips and bumps of the ground are ironed out so he flows along the valley, but never to less than 35 m above it.
   const clear = () => { for (let i = 12; i <= N; i++) { let top = 0; for (const [a, b] of [[0, 0], [60, 0], [-60, 0], [0, 60], [0, -60]]) top = Math.max(top, groundAt(P[i].x + a, P[i].z + b)); P[i].y = Math.max(P[i].y, top + 35); } };
   // A rise ahead is started early and a drop is taken gradually (never steeper than 1 in 6), so nothing is a sudden pitch.
   const ease = () => { for (let i = N - 1; i >= 2; i--) P[i].y = Math.max(P[i].y, P[i + 1].y - ds / 6); for (let i = 2; i <= N; i++) P[i].y = Math.max(P[i].y, P[i - 1].y - ds / 6); };
@@ -1509,28 +1476,66 @@ function startRail(ac, route, pace, onEnd) {
   const at = i => P[clamp(i, 0, N)], hdg = i => Math.atan2(at(i + 2).x - at(i - 2).x, -(at(i + 2).z - at(i - 2).z));
   const kap = P.map((q, i) => { const d = hdg(i + 2) - hdg(i - 2); return Math.atan2(Math.sin(d), Math.cos(d)) / (4 * ds); });
   // Slow enough for the bend at a hard bank, and for a crest or dip not to be more than about 1 g of push or pull; never slower than he can fly.
-  const vLim = kap.map((c, i) => Math.max(ac.spec.cruise * 0.62, Math.min(Math.sqrt(G * Math.tan(maxBank) / Math.max(Math.abs(c), 1e-4)), Math.sqrt(G / Math.max(Math.abs(at(i + 2).y - 2 * P[i].y + at(i - 2).y) / (4 * ds * ds), 1e-4)))));
+  const vLim = kap.map((c, i) => Math.max(spec.cruise * 0.62, Math.min(Math.sqrt(G * Math.tan(maxBank) / Math.max(Math.abs(c), 1e-4)), Math.sqrt(G / Math.max(Math.abs(at(i + 2).y - 2 * P[i].y + at(i - 2).y) / (4 * ds * ds), 1e-4)))));
   for (let i = N - 1; i >= 0; i--) vLim[i] = Math.min(vLim[i], Math.sqrt(vLim[i + 1] ** 2 + 2 * 4 * ds));
-  const lerpAt = (arr, d) => { const x = clamp(d / ds, 0, N - 1e-3), i = x | 0; return arr[i] + (arr[i + 1] - arr[i]) * (x - i); };
-  let dist = 0, v = ac.speed, bank = -_m2.set(1, 0, 0).applyQuaternion(ac.quat).y;
-  const T = new V3(), R = new V3(), U = new V3(), q = new THREE.Quaternion(), mat = new THREE.Matrix4(), lastV = ac.vel.clone();
+  return { P, N, ds, L, kap, vLim, maxBank };
+}
+// Flies an aircraft along a line in place of the physics (Aircraft.step hands over to ac.rail). It still looks flown:
+// it banks for each bend by what the speed and the tightness of the bend call for, and slows for the bends that would
+// need more than a hard turn. o.pace() is the speed wanted, o.dist where on the line to start, o.onEnd runs at the end,
+// and o.offset(dist, out) may move it sideways and up from the line (out.side, out.up), which is how weaving is done.
+function rideLine(ac, line, o) {
+  const { P, N, ds, L, kap, vLim, maxBank } = line, G = 9.81;
+  const at = i => P[clamp(i, 0, N)], lerpAt = (arr, d) => { const x = clamp(d / ds, 0, N - 1e-3), i = x | 0; return arr[i] + (arr[i + 1] - arr[i]) * (x - i); };
+  let v = ac.speed || ac.vel.length(), bank = -_m2.set(1, 0, 0).applyQuaternion(ac.quat).y, yawS = 0, hdgPrev = null;
+  const T = new V3(), R = new V3(), U = new V3(), base = new V3(), prev = new V3(), q = new THREE.Quaternion(), mat = new THREE.Matrix4(), lastV = ac.vel.clone(), off = { side: 0, up: 0 };
+  ac.railDist = o.dist || 0; ac.railLine = line;
   ac.rail = (a, dt) => {
-    const want = Math.min(pace(), lerpAt(vLim, dist));
-    v += clamp(want - v, -5 * dt, 3 * dt); dist += v * dt;
-    if (dist >= L - 2) { a.rail = null; return onEnd(a); }
-    const x = dist / ds, i = Math.min(N - 1, x | 0), f = x - i;
-    a.pos.lerpVectors(P[i], P[i + 1], f);
+    const want = Math.min(o.pace(a), lerpAt(vLim, a.railDist));
+    v += clamp(want - v, -5 * dt, 3 * dt); a.railDist += v * dt;
+    if (a.railDist >= L - 2) { a.rail = null; return o.onEnd && o.onEnd(a); }
+    const x = a.railDist / ds, i = Math.min(N - 1, x | 0), f = x - i;
+    base.lerpVectors(P[i], P[i + 1], f);
     T.subVectors(at(i + 2), at(i)).multiplyScalar(f).addScaledVector(_m2.subVectors(at(i + 1), at(i - 1)), 1 - f).normalize();
-    // Half a second of anticipation: he is already rolling as the bend arrives.
-    const bankT = clamp(Math.atan(v * v * lerpAt(kap, dist + v * 0.5) / G), -maxBank, maxBank);
+    let bankT;
+    if (o.offset) {
+      // Off the line the bends are no longer the line's own, so the bank comes from how fast the heading is really changing.
+      off.side = 0; off.up = 0; o.offset(a.railDist, off);
+      R.crossVectors(T, UP).normalize(); base.addScaledVector(R, off.side); base.y += off.up;
+      if (hdgPrev !== null && _m2.subVectors(base, prev).lengthSq() > 1e-6) T.copy(_m2).normalize();
+      const h = Math.atan2(T.x, -T.z);
+      if (hdgPrev !== null) { const d = h - hdgPrev; yawS += (Math.atan2(Math.sin(d), Math.cos(d)) / dt - yawS) * Math.min(1, dt * 5); }
+      hdgPrev = h; prev.copy(base); bankT = clamp(Math.atan(v * yawS / G), -maxBank, maxBank);
+    } else bankT = clamp(Math.atan(v * v * lerpAt(kap, a.railDist + v * 0.5) / G), -maxBank, maxBank);   // half a second early: already rolling as the bend arrives
+    a.pos.copy(base);
     a.ctrl.roll = clamp((bankT - bank) * 2, -1, 1); a.ctrl.pitch = clamp((1 / Math.cos(bank) - 1) / 3, 0, 1); a.ctrl.yaw = 0; a.ctrl.throttle = clamp(0.6 + (want - v) * 0.1, 0.1, 1);
-    bank += clamp(bankT - bank, -1.6 * dt, 1.6 * dt);
-    R.crossVectors(T, _m2.set(0, 1, 0)).normalize(); U.crossVectors(R, T);
+    bank += clamp(bankT - bank, -1.8 * dt, 1.8 * dt);
+    R.crossVectors(T, UP).normalize(); U.crossVectors(R, T);
     const c = Math.cos(bank), sn = Math.sin(bank);
     _m2.copy(R).multiplyScalar(c).addScaledVector(U, -sn); U.multiplyScalar(c).addScaledVector(R, sn);
     a.quat.slerp(q.setFromRotationMatrix(mat.makeBasis(_m2, U, R.copy(T).negate())), Math.min(1, dt * 8));
     a.vel.copy(T).multiplyScalar(v); a.speed = v; a.onGround = false; a.angVel.set(0, 0, 0);
     a.acc.lerp(_m2.subVectors(a.vel, lastV).multiplyScalar(1 / dt), Math.min(1, dt * 8)); lastV.copy(a.vel);
+  };
+}
+// Joins an aircraft onto a route from wherever it is now, and returns the line so that others can ride the same one.
+function startRail(ac, route, pace, onEnd) {
+  const fw = ac.vel.clone().normalize();
+  let k = 0; while (k < route.length - 2 && (hdist(ac.pos, route[k]) < 700 || (route[k].x - ac.pos.x) * fw.x + (route[k].z - ac.pos.z) * fw.z < 0)) k++;
+  const line = makeLine([ac.pos.clone(), ac.pos.clone().addScaledVector(fw, 250), ...route.slice(k).map(q => q.clone())], ac.spec);
+  rideLine(ac, line, { pace, onEnd });
+  return line;
+}
+// Holds an aircraft rigidly in a slot beside a leader: `off` is metres right, up and behind in the leader's own frame,
+// so the whole formation banks as one slab the way a display team does. A slow, small wander keeps it from looking bolted on.
+function slotRail(ac, lead, off, phase) {
+  let t = phase;
+  ac.rail = (a, dt) => {
+    if (!lead.alive) { a.rail = null; return; }
+    t += dt;
+    a.pos.set(off[0] + Math.sin(t * 0.9) * 0.5, off[1] + Math.sin(t * 1.3 + 1) * 0.4, off[2] + Math.sin(t * 0.6 + 2) * 0.6).applyQuaternion(lead.quat).add(lead.pos);
+    a.quat.copy(lead.quat); a.vel.copy(lead.vel); a.speed = lead.speed; a.acc.copy(lead.acc); a.onGround = false; a.angVel.set(0, 0, 0);
+    a.ctrl.roll = lead.ctrl.roll; a.ctrl.pitch = lead.ctrl.pitch; a.ctrl.throttle = lead.ctrl.throttle;
   };
 }
 function leaderOnRunway(spec) {
@@ -1541,7 +1546,7 @@ function leaderOnRunway(spec) {
 
 const MISSIONS = [
   {
-    id: 'solo', name: 'First solo', plane: 'spitfire', start: 'runway',
+    id: 'solo', group: 'skill', name: 'Take off and land', plane: 'spitfire', start: 'runway',
     brief: 'Take off, fly one tight circuit round the airfield and land again.',
     setup(m) { m.pts = [fieldPt(1000, 200, -700), fieldPt(1000, 220, 2700), fieldPt(0, 130, 2900)]; m.labels = ['TURN 1', 'DOWNWIND', 'FINAL']; m.k = -1; m.objective = 'Take off'; },
     update(m) {
@@ -1557,91 +1562,18 @@ const MISSIONS = [
     },
   },
   {
-    id: 'tail', name: 'On his tail', plane: 'spitfire', start: 'runway',
-    brief: 'Take off right behind the other Spitfire and chase him down into the valley and on through the mountain canyon. Hold him within 250 m on your nose for 60 seconds before the canyon runs out; the clock runs back whenever you lose him. Guns stay cold.',
+    id: 'duel', group: 'skill', name: 'Dogfight', plane: 'hawk', start: 'air',
+    brief: 'One bandit, and his guns are empty. He will break, corkscrew and dive for the valleys to stay out of your sights. Shoot him down.',
     setup(m) {
-      // Both start well down the runway, with just enough left to get off, so the edge of the plateau comes seconds after the wheels leave the ground.
-      player.pos.z -= 2000;
-      const f = leaderOnRunway(PLANES.spitfire);
-      m.route = canyonRoute(_m1.set(f.pos.x, 0, f.pos.z - 1300));
-      m.f = f; m.k = 0; m.end = false; m.up = false; m.rollT = 1; m.on = 0; m.need = 60; m.lostT = 0; m.low = false;
-      f.auto = (ac, dt) => {
-        if (!m.up) { if ((m.rollT -= dt) > 0) { ac.ctrl.throttle = 0; ac.ctrl.brake = 1; } else m.up = autoTakeoff(ac, 14); return; }
-        if (ac.pos.y < AIRFIELD.h - 60) m.low = true;
-        // Once he is off the ground he goes onto the scripted line through the canyon. It is a dead end, so the run ends
-        // where the line does and he is taken out of the world there.
-        if (!ac.rail && !m.end) startRail(ac, m.route, () => paceSpeed(ac, 150, 0.62, 1.25), a => { m.end = true; scene.remove(a.mesh); if (a.shadow) scene.remove(a.shadow); friends.splice(friends.indexOf(a), 1); });
-      };
-      m.objective = 'Take off after him';
+      const fw = player.fwd(_m1), at = _m2.copy(player.pos).addScaledVector(fw, 1500); at.y = Math.max(at.y, groundAt(at.x, at.z) + 900);
+      // He starts flying away, so the fight opens on his tail and it is his evading that has to be beaten.
+      m.e = spawnEnemy(PLANES.hawk, at, new V3().copy(at).addScaledVector(fw, 1000), 0.9, { tricks: true, evader: true, nerve: 0.9, boomer: false });
+      m.e.ammo = 0; m.objective = 'Shoot down the bandit';
     },
-    update(m, dt) {
-      const p = player, f = m.f;
-      if (m.end) return missionEnd(m, false, 'the canyon ran out before you had held him for 60 seconds');
-      if (!f.alive) return missionEnd(m, false, m.hitByMe ? 'you shot down your friend' : 'the friendly aircraft was lost');
-      if (f.hp < f.spec.hp) { m.hitByMe = true; return missionEnd(m, false, 'you hit the friendly aircraft'); }
-      const to = _m1.copy(f.pos).sub(p.pos), d = to.length(); to.multiplyScalar(1 / d);
-      const behind = f.fwd(_m2).dot(to) > 0.5, onNose = p.fwd(_m2).dot(to) > 0.97, inRange = d > 60 && d < 250;
-      // The clock only runs once he is down in the valley, and it runs backwards while you are off him.
-      const ok = behind && onNose && inRange && !p.onGround && m.low;
-      m.on = ok ? m.on + dt : Math.max(0, m.on - dt * 0.5);
-      m.lostT = d > 4000 && m.up ? m.lostT + dt : 0;
-      if (m.lostT > 20) return missionEnd(m, false, 'you lost him');
-      m.progress = m.on / m.need;
-      m.objective = p.onGround ? 'Take off after him' : !m.low ? 'Stay with him into the valley' : ok ? `On his tail: ${Math.floor(m.on)} of ${m.need} s` : d >= 250 ? `Close in to 250 m: ${(d / 1000).toFixed(2)} km` : d <= 60 ? 'Too close: drop back' : !behind ? 'Get behind him' : 'Put your nose on him';
-      if (m.on >= m.need) missionEnd(m, true, 'Nicely flown.');
-    },
+    update(m) { if (!m.e.alive) missionEnd(m, true, 'Bandit down.'); },
   },
   {
-    id: 'ambush', name: 'Valley patrol', plane: 'hawk', start: 'runway',
-    brief: 'Take off after your leader and follow him along the valley. Keep your eyes open.',
-    setup(m) {
-      const f = leaderOnRunway(PLANES.hawk);
-      m.f = f; m.route = valleyRoute(1); m.k = 0; m.phase = 'takeoff'; m.rollT = 1; m.ambushAt = Math.floor(m.route.length * 0.45);
-      f.auto = (ac, dt) => {
-        if (m.phase === 'takeoff') {
-          if ((m.rollT -= dt) > 0) { ac.ctrl.throttle = 0; ac.ctrl.brake = 1; } else if (autoTakeoff(ac, 14)) m.phase = 'route';
-          return;
-        }
-        const wp = m.route[Math.min(m.k, m.route.length - 1)];
-        // A marker he has flown past counts as reached, so he never circles back for one.
-        const hd = hdist(ac.pos, wp);
-        if (m.k < m.route.length && (hd < 450 || (hd < 900 && (wp.x - ac.pos.x) * ac.vel.x + (wp.z - ac.pos.z) * ac.vel.z < 0))) m.k++;
-        // He flies a little slower than the type can, so that a wingman who took off behind him catches up.
-        const v = paceSpeed(ac, 250, 0.5, 0.95);
-        gentleFly(ac, Math.atan2(wp.x - ac.pos.x, -(wp.z - ac.pos.z)) + (m.k >= m.route.length ? 0.5 : 0), wp.y, v, 1.1, 90);
-      };
-      m.objective = 'Take off after your leader';
-    },
-    update(m, dt) {
-      const p = player, f = m.f, gap = f.pos.distanceTo(p.pos);
-      if (m.phase === 'takeoff' || m.phase === 'route') {
-        if (!f.alive) return missionEnd(m, false, 'your leader was lost before the patrol was over');
-        if (f.hp < f.spec.hp) return missionEnd(m, false, 'you hit your leader');
-        m.nav = null;
-        m.objective = p.onGround ? 'Take off after your leader' : gap > 700 ? `Catch up with your leader: ${(gap / 1000).toFixed(1)} km` : 'Stay with your leader through the valley';
-        if (m.phase === 'route' && !p.onGround && gap > 1500) chatter('Leader: close it up, I am throttling back');
-        if (m.phase === 'route' && (m.k >= m.route.length - 1 || (m.k >= m.ambushAt && gap < 1300 && !p.onGround))) {
-          m.phase = 'ambush'; m.ambT = 0; m.nearT = 0;
-          const ff = f.fwd(_m1), pos = _m2.copy(f.pos).addScaledVector(ff, -1900); pos.x += -ff.z * 500; pos.z += ff.x * 500; pos.y += 650;
-          m.bandit = spawnEnemy(PLANES.hawk, pos, f.pos, 0.85, { target: f, nerve: 0.8, boomer: false });
-          say('Leader: BANDIT! Six o\'clock high! Break!', 4);
-        }
-      } else if (m.phase === 'ambush') {
-        const b = m.bandit; m.ambT += dt;
-        if (b.alive && f.alive && b.pos.distanceTo(f.pos) < 650) m.nearT += dt;
-        // The leader always goes down: that is the story. If the bandit has not managed it himself, it happens anyway.
-        if (f.alive && (m.nearT > 2.5 || m.ambT > 22)) { f.hp = 0; kill(f); }
-        if (!f.alive) { m.phase = 'fight'; b.ai.target = null; say('Leader is hit, he is going down. Get that bandit!', 5); }
-        m.objective = 'Bandit attacking your leader';
-        if (!b.alive) missionEnd(m, true, 'Bandit down, and you saved your leader.');
-      } else {
-        m.objective = 'Shoot down the bandit';
-        if (!m.bandit.alive) missionEnd(m, true, 'Bandit down.');
-      }
-    },
-  },
-  {
-    id: 'pair', name: 'The pair', plane: 'hawk', start: 'air',
+    id: 'pair', group: 'skill', name: 'Two at once', plane: 'hawk', start: 'air',
     brief: 'Two aces who fly as one, guns only. They hold formation, corkscrew and dive out of your sights, and cover each other. Shoot both down.',
     setup(m) {
       const fw = player.fwd(_m1), at = _m2.copy(player.pos).addScaledVector(fw, 6500); at.y = Math.max(at.y, groundAt(at.x, at.z) + 900);
@@ -1657,6 +1589,109 @@ const MISSIONS = [
       if (left === 0) missionEnd(m, true, 'Both aces down.');
     },
   },
+  {
+    id: 'canyon', group: 'mission', name: 'Canyon run', plane: 'spitfire', start: 'runway',
+    brief: 'Take off behind your leader and stay with him down into the canyon. Keep your eyes open.',
+    setup(m) {
+      // Both start well down the runway, with just enough left to get off, so the edge of the plateau comes seconds after the wheels leave the ground.
+      player.pos.z -= 2000;
+      const f = leaderOnRunway(PLANES.spitfire);
+      m.route = canyonRoute(_m1.set(f.pos.x, 0, f.pos.z - 1300));
+      m.f = f; m.phase = 'takeoff'; m.rollT = 1; m.lostT = 0; m.bandits = [];
+      f.auto = (ac, dt) => {
+        if (m.phase !== 'takeoff') return;
+        if ((m.rollT -= dt) > 0) { ac.ctrl.throttle = 0; ac.ctrl.brake = 1; }
+        else if (autoTakeoff(ac, 14)) { m.phase = 'follow'; m.line = startRail(ac, m.route, () => paceSpeed(ac, 150, 0.62, 1.1), () => { m.ranOut = true; }); }
+      };
+      m.objective = 'Take off after your leader';
+    },
+    update(m, dt) {
+      const p = player, f = m.f, gap = f.pos.distanceTo(p.pos);
+      if (m.phase === 'takeoff' || m.phase === 'follow') {
+        if (!f.alive) return missionEnd(m, false, 'your leader was lost');
+        if (f.hp < f.spec.hp) return missionEnd(m, false, 'you hit your leader');
+        m.objective = p.onGround ? 'Take off after your leader' : gap > 500 ? `Catch up with your leader: ${(gap / 1000).toFixed(1)} km` : 'Stay with your leader';
+        m.lostT = gap > 2500 && m.phase === 'follow' ? m.lostT + dt : 0;
+        if (m.lostT > 15) return missionEnd(m, false, 'you lost your leader');
+        // The trap is sprung a third of the way down the line, once the canyon walls are up on both sides, and only with the wingman there to see it.
+        if (m.phase === 'follow' && (f.railDist > m.line.L * 0.36 && gap < 600 && !p.onGround || f.railDist > m.line.L * 0.6)) {
+          m.phase = 'ambush'; m.ambT = 0; m.fireT = 0;
+          for (let k = 0; k < 2; k++) {
+            const e = spawnEnemy(PLANES.spitfire, f.pos, _m1.copy(f.pos).add(f.vel), 1, { drone: true });
+            e.runT = 0; e.k = k;
+            // They come down the same canyon from behind and above, pass over the wingman, and drop onto the leader. Once he is
+            // down they run for it along the canyon floor, weaving from side to side, the second in trail of the first.
+            rideLine(e, m.line, { dist: Math.max(50, f.railDist - 950 - k * 170),
+              pace: () => m.phase === 'ambush' ? f.speed + clamp((f.railDist + 180 - k * 150 - e.railDist) * 0.12, 5, 45) : clamp(p.speed - (e.pos.distanceTo(p.pos) - 320) * 0.08, e.spec.cruise * 0.72, e.spec.cruise * 1.12),
+              offset: (d, o) => {
+                const high = m.phase === 'ambush' ? clamp((f.railDist - d) / 700, 0, 1) * 200 + 55 : 0, w = Math.min(1, e.runT / 3);
+                e.high = e.high === undefined ? high : e.high + (high - e.high) * 0.01;
+                o.up = e.high + w * 12 * Math.sin(d / 190 + k * 2); o.side = (k ? 28 : -28) * (1 - w) + w * 42 * Math.sin(d / 125 + k * 2.4);
+              },
+              onEnd: (a) => { m.away = true; a.gone = true; a.alive = false; a.mesh.visible = false; } });
+            m.bandits.push(e);
+          }
+          say('Leader: BANDITS! Six o\'clock high!', 4);
+        }
+      } else if (m.phase === 'ambush') {
+        const b = m.bandits[0]; m.ambT += dt; m.objective = 'Bandits attacking your leader';
+        const close = b.alive && f.alive && f.railDist - b.railDist < 420;
+        for (const e of m.bandits) e.ctrl.fire = close && e.alive;
+        if (close) m.fireT += dt;
+        // The leader always goes down: that is the story. Their guns are pointed along the canyon and not at him, so it is done by the clock.
+        if (f.alive && (m.fireT > 2.2 || m.ambT > 30)) { f.hp = 0; kill(f); }
+        if (!f.alive) { m.phase = 'chase'; for (const e of m.bandits) e.ctrl.fire = false; say('Leader is hit, he is going down. Get them before they are out of the canyon!', 5); }
+      } else {
+        for (const e of m.bandits) if (e.alive) e.runT += dt;
+        const left = m.bandits.filter((e) => e.alive).length;
+        m.objective = left === 2 ? 'Shoot down both bandits before they escape' : 'One left: do not let him get away';
+        const lead = m.bandits.find((e) => e.alive);
+        if (lead && lead.railLine) m.progress = 1 - clamp((lead.railDist - m.line.L * 0.36) / (m.line.L * 0.64), 0, 1);
+        if (m.away) return missionEnd(m, false, 'a bandit got away down the canyon');
+        if (left === 0) missionEnd(m, true, 'Both bandits down.');
+      }
+    },
+  },
+  {
+    id: 'display', group: 'mission', name: 'Display day', plane: 'hawk', start: 'air',
+    brief: 'Seven aircraft, one shape, smoke on. The slot at the back of the arrowhead is yours: hold it through the whole display over the airfield.',
+    setup(m) {
+      // The display, as offsets from the airfield (east, height above it, south): a pass up the runway, a climbing turn round to
+      // the east, back for a second pass that snakes along the runway, a wide turn round to the west and a last pass into a climb.
+      const pts = [[0, 260, 3400], [0, 110, 1700], [0, 70, 200], [0, 80, -1300], [450, 190, -2700], [1700, 330, -3500], [3000, 400, -2700], [3500, 420, -1000], [3400, 400, 900], [2800, 320, 2600], [1500, 220, 3500], [300, 130, 3000],
+        [200, 80, 1700], [-200, 75, 800], [200, 75, -100], [-200, 80, -1000], [0, 120, -2000], [-700, 220, -3100], [-2000, 330, -3600], [-3200, 400, -2600], [-3600, 420, -900], [-3300, 380, 900], [-2400, 280, 2400], [-1000, 180, 3200], [0, 110, 2500],
+        [0, 70, 1000], [0, 70, -600], [0, 260, -2200], [0, 700, -4000]].map(([x, y, z]) => fieldPt(x, y, z));
+      const lead = spawnFriend(PLANES.hawk, pts[0], _m1.set(0, -8, -135));
+      m.line = makeLine(pts, PLANES.hawk, 1.0); lead.speed = 135;
+      rideLine(lead, m.line, { pace: () => 135, onEnd: () => { m.done = true; } });
+      // Arrowhead: leader at the point, two rows swept back from him, and the stem behind him where the player flies.
+      m.team = [lead];
+      for (const [k, off] of [[13, -1.5, 13], [-13, -1.5, 13], [26, -3, 26], [-26, -3, 26], [39, -4.5, 39], [-39, -4.5, 39]].entries()) {
+        const w = spawnFriend(PLANES.hawk, _m2.copy(pts[0]).add(_m1.set(off[0], off[1], off[2])), lead.vel); slotRail(w, lead, off, k * 1.7); m.team.push(w); w.noTag = true;
+      }
+      m.slot = [0, -4, 34]; m.spot = new V3(); m.inT = 0; m.allT = 0; m.smokeT = 0; m.lead = lead; lead.noTag = true;
+      player.pos.copy(pts[0]).add(_m1.set(m.slot[0], m.slot[1], m.slot[2] + 60)); player.vel.set(0, -8, -135); player.ctrl.throttle = 0.5;
+      m.objective = 'Close up into your slot';
+    },
+    update(m, dt) {
+      const p = player, lead = m.lead;
+      m.spot.set(m.slot[0], m.slot[1], m.slot[2]).applyQuaternion(lead.quat).add(lead.pos);
+      const d = p.pos.distanceTo(m.spot), inSlot = d < 28;
+      // The first few seconds are for joining up and are not marked.
+      if (m.t > 8) { m.allT += dt; if (inSlot) m.inT += dt; }
+      m.nav = inSlot ? null : m.spot; m.navLabel = 'SLOT';
+      const share = m.allT > 0 ? m.inT / m.allT : 1;
+      m.progress = share;
+      m.objective = inSlot ? `In position · ${Math.round(share * 100)}% of the display` : `Get back in your slot: ${Math.round(d)} m · ${Math.round(share * 100)}%`;
+      // Smoke from every aircraft in the team, the player's included.
+      if ((m.smokeT -= dt) <= 0) {
+        m.smokeT = 0.03;
+        for (const a of [...m.team, p]) if (a.alive) puff(_m1.copy(a.pos).addScaledVector(a.fwd(_m2), -a.spec.length / 2), _m2.multiplyScalar(-6), 6, 4.5, 2.5, 0.96, 0.96, 0.98, 0.55);
+      }
+      if (d > 3000) return missionEnd(m, false, 'you left the display');
+      if (m.done) { for (const a of m.team) { a.ctrl.roll = 0; a.ctrl.pitch = 0.05; a.ctrl.throttle = 0.8; } missionEnd(m, share >= 0.6, share >= 0.6 ? `In position for ${Math.round(share * 100)}% of the display.` : `you were in position for only ${Math.round(share * 100)}% of the display; the team needs 60`); }
+    },
+  },
 ];
 function startMission(id) {
   const def = MISSIONS.find((d) => d.id === id);
@@ -1669,15 +1704,21 @@ function startMission(id) {
   say(`${def.name}: ${def.brief}`, 7);
 }
 function missionUpdate(dt) { const m = game.m; m.t += dt; m.def.update(m, dt); }
+// Skills are short drills; missions are the set pieces. Each list unlocks in its own order.
+const GROUPS = [['skill', 'Skills'], ['mission', 'Missions']];
+const groupOf = (def) => MISSIONS.filter((d) => d.group === def.group);
 function buildMissionList() {
   const list = document.getElementById('missionList'); list.innerHTML = '';
-  MISSIONS.forEach((def, i) => {
-    const done = progress.done[def.id], open = i === 0 || !!progress.done[MISSIONS[i - 1].id], b = document.createElement('button');
-    b.disabled = !open;
-    b.innerHTML = `<small>${done ? 'done · best ' + mmss(done.best) : open ? 'ready' : 'locked'}</small><b>${i + 1}. ${def.name} <span style="color:#8fa89a;font-weight:normal">· ${PLANES[def.plane].name}</span></b>${def.brief}`;
-    b.addEventListener('click', () => startMission(def.id));
-    list.appendChild(b);
-  });
+  for (const [group, title] of GROUPS) {
+    const h = document.createElement('h3'); h.textContent = title; list.appendChild(h);
+    MISSIONS.filter((d) => d.group === group).forEach((def, i, all) => {
+      const done = progress.done[def.id], open = i === 0 || !!progress.done[all[i - 1].id], b = document.createElement('button');
+      b.disabled = !open;
+      b.innerHTML = `<small>${done ? 'done · best ' + mmss(done.best) : open ? 'ready' : 'locked'}</small><b>${i + 1}. ${def.name} <span style="color:#8fa89a;font-weight:normal">· ${PLANES[def.plane].name}</span></b>${def.brief}`;
+      b.addEventListener('click', () => startMission(def.id));
+      list.appendChild(b);
+    });
+  }
 }
 buildMissionList();
 
@@ -1776,21 +1817,6 @@ function cruiseFly(ac, dir, vTarget, floor = 150, maxPull = 0.6) {
   flyDir(ac, dir, maxPull);
   ac.ctrl.throttle = clamp(0.6 + (vTarget - ac.speed) * 0.06, 0.05, ac.spec.maxThrottle); ac.ctrl.brake = ac.speed > vTarget + 25 ? 1 : 0;
 }
-// Airliner-style flying for friendly aircraft: bank gently toward a compass heading and hold a height.
-function gentleFly(ac, hdg, alt, vTarget, maxBank = 0.7, floor = 150, maxSink = 10, look = 3) {
-  const c = ac.ctrl, fw = ac.fwd(_t1), now = Math.atan2(fw.x, -fw.z);
-  let he = hdg - now; he = Math.atan2(Math.sin(he), Math.cos(he));
-  const h0 = groundAt(ac.pos.x, ac.pos.z), h3 = groundAt(ac.pos.x + ac.vel.x * look, ac.pos.z + ac.vel.z * look), h6 = groundAt(ac.pos.x + ac.vel.x * look * 2, ac.pos.z + ac.vel.z * look * 2);
-  const need = Math.max(alt, h0 + floor, h3 + floor, h6 + floor);
-  // Height comes before the turn: below where he should be, he flattens the bank and climbs first.
-  if (ac.pos.y < need - 25) maxBank *= 0.6;
-  const bank = -_t3.set(1, 0, 0).applyQuaternion(ac.quat).y, bankT = Math.sin(clamp(he * 1.6, -maxBank, maxBank)), cosB = Math.max(0.4, Math.cos(Math.asin(clamp(bank, -1, 1))));
-  const vsT = clamp((need - ac.pos.y) / 4, -maxSink, 25);
-  c.roll = clamp((bankT - bank) * 2.5, -1, 1); c.yaw = 0;
-  c.pitch = clamp((1 / cosB - 1) / (ac.spec.limits.g - 1) + (vsT - ac.vel.y) * 0.03, -0.4, 0.7);
-  c.pitch = Math.min(c.pitch, (ac.spec.alphaLim + 0.04 - ac.alpha) * 12);
-  c.throttle = clamp(0.6 + (vTarget - ac.speed) * 0.06, 0.05, ac.spec.maxThrottle); c.brake = ac.speed > vTarget + 25 ? 1 : 0;
-}
 // Hold a position relative to a leader: `off` is metres right, up and behind him.
 function formFly(ac, lead, off) {
   const lf = _t1.set(lead.vel.x, 0, lead.vel.z).normalize();
@@ -1818,6 +1844,14 @@ function aiUpdate(e, dt) {
   const threatened = p.alive && dist < 1300 && pNose < -0.93 && fwd.dot(toP) < 0.3;
   ai.threatT = threatened ? ai.threatT + dt : Math.max(0, ai.threatT - dt * 0.5);
   ai.stateT -= dt; ai.freezeT -= dt;
+  // An evader never hunts: whenever he would go back to attacking he picks another way of staying out of the sights.
+  if (ai.evader && ai.state === 'attack') {
+    const r = Math.random(), high = e.pos.y - groundAt(e.pos.x, e.pos.z) > 1200;
+    if (r < 0.3) { ai.state = 'barrel'; ai.stateT = 3.5 + Math.random() * 2; }
+    else if (r < 0.45 && high) { ai.state = 'split'; ai.stateT = 2.6; }
+    else if (r < 0.75) { ai.state = 'valley'; ai.stateT = 10 + Math.random() * 6; }
+    else { ai.state = 'break'; ai.stateT = 4 + Math.random() * 3; ai.side = Math.random() < 0.5 ? -1 : 1; ai.flipT = 2 + Math.random() * 1.5; }
+  }
   if (ai.state === 'attack') {
     if (ai.threatT > (panic ? 0.15 : 0.5)) {
       const r = Math.random(), high = e.pos.y - groundAt(e.pos.x, e.pos.z) > 1200;
@@ -2396,7 +2430,7 @@ function drawHUD() {
     text(p.gear > 0.99 ? 'GEAR DN' : p.gear > 0.01 ? 'GEAR ..' : 'GEAR UP', bx, by - 106, 12, 'left', p.gear > 0.99 ? HUDC : p.gear > 0.01 ? '#ffe27a' : '#8fa89a');
     // Friendly aircraft: a blue box, so nobody shoots the wrong one.
     for (const f of friends) {
-      if (!f.alive) continue;
+      if (!f.alive || f.noTag) continue;   // a display team flying yards away needs no boxes drawn over it
       const q = proj(f.pos);
       if (q.ok && q.x > 20 && q.x < W - 20 && q.y > 20 && q.y < HH - 20) {
         hud.strokeStyle = '#6ab8ff'; hud.strokeRect(q.x - 13, q.y - 13, 26, 26); hud.strokeStyle = HUDC;
@@ -2491,7 +2525,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Test hooks: lets the sim be stepped without rendering.
-window.sim = { TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
+window.sim = { kill, particles, TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
 </script>
 </body>
 </html>
