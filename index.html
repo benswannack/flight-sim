@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · brakes hold it down</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · key clash fix</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1681,6 +1681,16 @@ const keyName = (c) => c.replace(/^Key|^Digit/, '').replace(/^Arrow(.*)$/, '$1 a
 const keyOf = (def) => keyName(bind[def]);
 function setBinds(saved) {
   for (const [def] of ACTIONS) bind[def] = saved && typeof saved[def] === 'string' ? saved[def] : def;
+  // Saved keys can clash with an action added since they were saved (the brake moved to R, then the afterburner arrived
+  // on R). One of the two then silently had no key at all. Whoever's own key it is keeps it; the other goes home.
+  for (let pass = 0, clash = true; clash && pass < ACTIONS.length; pass++) {
+    clash = false; const held = {};
+    for (const [def] of ACTIONS) {
+      const k = bind[def], o = held[k];
+      if (!o) { held[k] = def; continue; }
+      clash = true; const loser = def === k ? o : def; bind[loser] = loser; held[k] = def === k ? def : o;
+    }
+  }
   keyFrom = {}; for (const [def] of ACTIONS) keyFrom[bind[def]] = def;
   try { localStorage.setItem('flightKeys1', JSON.stringify(Object.fromEntries(ACTIONS.filter(([d]) => bind[d] !== d).map(([d]) => [d, bind[d]])))); } catch (e) {}
   const rows = document.getElementById('keyRows'); rows.innerHTML = '';
