@@ -38,7 +38,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · display pace</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · display pairs</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1552,16 +1552,134 @@ function startRail(ac, route, pace, onEnd) {
   rideLine(ac, line, { pace, onEnd });
   return line;
 }
-// Holds an aircraft rigidly in a slot beside a leader: `off` is metres right, up and behind in the leader's own frame,
-// so the whole formation banks as one slab the way a display team does. A slow, small wander keeps it from looking bolted on.
-function slotRail(ac, lead, off, phase) {
-  let t = phase;
+// ---- Display choreography ----
+// A display is one drawn path for the player's partner; everyone else's path is made from it (a slot in the arrowhead, a mirror
+// image, a copy further up the display line), so pairs that cross always arrive together. Paths are points every PATH_DS metres.
+const PATH_DS = 10;
+function pathBuilder() {
+  const p = new V3(), f = new V3(0, 0, -1), P = [p.clone()], cues = [], marks = {};
+  const len = () => (P.length - 1) * PATH_DS, right = () => new V3().crossVectors(f, UP).normalize();
+  const done = (s0, label, arrow) => { p.copy(P[P.length - 1]); if (label) cues.push({ s0, s1: len(), label, arrow }); return b; };
+  const b = {
+    P, cues, marks, len, f, p,
+    mark(n) { marks[n] = len(); return b; },
+    fly(d, climb = 0, label, arrow) {
+      const s0 = len(), n = Math.round(d / PATH_DS), o = p.clone();
+      for (let k = 1; k <= n; k++) { const t = k / n, q = o.clone().addScaledVector(f, d * t); q.y += climb * t * t * (3 - 2 * t); P.push(q); }
+      return done(s0, label, arrow);
+    },
+    // Level turn, positive to the right.
+    turn(deg, R, label, arrow) {
+      const s0 = len(), sg = Math.sign(deg), ang = Math.abs(deg) * Math.PI / 180, n = Math.round(ang * R / PATH_DS), c = right().multiplyScalar(sg * R).add(p), o = p.clone().sub(c);
+      for (let k = 1; k <= n; k++) P.push(o.clone().applyAxisAngle(UP, -sg * ang * k / n).add(c));
+      f.applyAxisAngle(UP, -sg * ang);
+      return done(s0, label, arrow);
+    },
+    // A loop the shape aircraft really fly: wide at the bottom where it is fast, tight over the top where it is slow.
+    // A round one sized for the top would ask for more g at the bottom than the Hawk has.
+    loop(Rb, Rt, label, arrow) {
+      const s0 = len(), q = p.clone(), f0 = f.clone();
+      for (let th = 0; th < 2 * Math.PI;) {
+        th += PATH_DS / (Rt + (Rb - Rt) * (1 + Math.cos(th)) / 2);
+        P.push(q.addScaledVector(f0, Math.cos(th) * PATH_DS).addScaledVector(UP, Math.sin(th) * PATH_DS).clone());
+      }
+      // The steps do not land exactly back at the starting height; the difference is spread round the whole loop.
+      const i0 = Math.round(s0 / PATH_DS), n = P.length - 1 - i0, miss = P[P.length - 1].y - p.y;
+      for (let k = 1; k <= n; k++) P[i0 + k].y -= miss * k / n;
+      return done(s0, label, arrow);
+    },
+    // Barrel roll: once round a corkscrew of radius r. The roll itself is not drawn; it comes from the lift pointing at the axis.
+    roll(d, r, sg, label, arrow) {
+      const s0 = len(), n = Math.round(d / PATH_DS), o = p.clone(), rt = right();
+      for (let k = 1; k <= n; k++) { const t = k / n, ph = 2 * Math.PI * t * t * (3 - 2 * t); P.push(o.clone().addScaledVector(f, d * t).addScaledVector(UP, r * (1 - Math.cos(ph))).addScaledVector(rt, sg * r * Math.sin(ph))); }
+      return done(s0, label, arrow);
+    },
+  };
+  return b;
+}
+function smoothPath(P, passes) {
+  for (let k = 0; k < passes; k++) { let prev = P[0].clone(); for (let i = 1; i < P.length - 1; i++) { const cur = P[i].clone(); P[i].multiplyScalar(0.5).addScaledVector(prev, 0.25).addScaledVector(P[i + 1], 0.25); prev = cur; } }
+  return P;
+}
+const pathCurv = P => P.map((q, i) => i && i < P.length - 1 ? new V3().copy(P[i + 1]).add(P[i - 1]).addScaledVector(q, -2).multiplyScalar(1 / (PATH_DS * PATH_DS)) : new V3());
+// A second path held at a fixed offset [right, up, back] in the flying frame of the first, which banks and loops with it.
+function slotPath(P, off) {
+  const K = pathCurv(P), T = new V3(), U = new V3(0, 1, 0), R = new V3(), n = P.length - 1;
+  // The lift the path asks for, eased along the path both ways: a slot hung on a frame that snaps over at the start of a turn would be flung sideways.
+  const A = K.map(k => k.clone().multiplyScalar(130 * 130).setY(k.y * 130 * 130 + 9.81));
+  for (let i = 1; i <= n; i++) A[i].lerp(A[i - 1], 0.94);
+  for (let i = n - 1; i >= 0; i--) A[i].lerp(A[i + 1], 0.94);
+  return P.map((q, i) => {
+    T.subVectors(P[Math.min(n, i + 1)], P[Math.max(0, i - 1)]).normalize();
+    const a = A[i]; a.addScaledVector(T, -a.dot(T));
+    if (a.lengthSq() > 4) U.copy(a).normalize(); else U.addScaledVector(T, -U.dot(T)).normalize();
+    R.crossVectors(T, U).normalize();
+    return q.clone().addScaledVector(R, off[0]).addScaledVector(U, off[1]).addScaledVector(T, -off[2]);
+  });
+}
+function displayPlan() {
+  const b = pathBuilder();
+  b.fly(1800).turn(180, 650, 'TURN RIGHT', 'right').fly(1200).loop(720, 300, 'LOOP · FULL POWER', 'up').fly(1400).mark('brk')
+    .turn(-90, 650, 'BREAK LEFT · PAIRS', 'left').fly(400).turn(180, 650, 'TURN RIGHT', 'right').fly(600).fly(700, 0, 'CROSSOVER', 'cross').fly(600)
+    .turn(-180, 650, 'TURN LEFT', 'left').fly(550).roll(800, 22, 1, 'BARREL ROLL LEFT', 'rollL').fly(550)
+    .turn(180, 650, 'TURN RIGHT', 'right').fly(600).fly(700, 0, 'CROSSOVER', 'cross').fly(600)
+    .turn(-90, 650, 'TURN LEFT', 'left').fly(300).loop(720, 300, 'LOOP · FULL POWER', 'up').fly(300).mark('join')
+    .turn(-90, 650, 'TURN LEFT · REJOIN', 'left').fly(400).turn(90, 650, 'TURN RIGHT', 'right').fly(1500).fly(2000, 220, 'CLIMB AWAY', 'up');
+  smoothPath(b.P, 6);
+  // Put it where the ground under every aircraft is lowest: try places round the airfield and four headings.
+  const N = b.P.length - 1, iB = Math.round(b.marks.brk / PATH_DS), iJ = Math.round(b.marks.join / PATH_DS);
+  const C0 = b.P[iB].clone(), A0 = new V3().subVectors(b.P[iB + 1], b.P[iB - 1]).normalize(), N0 = new V3().crossVectors(A0, UP);
+  const mirror = q => q.clone().addScaledVector(N0, -2 * _m1.subVectors(q, C0).dot(N0));
+  let best = null;
+  const q = new V3(), rot = new THREE.Quaternion();
+  for (let yaw = 0; yaw < 4; yaw++) for (let ox = -2000; ox <= 4000; ox += 1000) for (let oz = -3000; oz <= 3000; oz += 1000) {
+    rot.setFromAxisAngle(UP, yaw * Math.PI / 2); let top = 0;
+    for (let i = 0; i <= N; i += 8) for (let mi = 0; mi < 2; mi++) {
+      q.copy(mi ? mirror(b.P[i]) : b.P[i]).applyQuaternion(rot); top = Math.max(top, groundAt(AIRFIELD.x + ox + q.x, AIRFIELD.z + oz + q.z));
+    }
+    if (!best || top < best.top) best = { top, yaw, ox, oz };
+  }
+  rot.setFromAxisAngle(UP, best.yaw * Math.PI / 2);
+  const org = new V3(AIRFIELD.x + best.ox, best.top + 140, AIRFIELD.z + best.oz), world = P => P.map(v => v.clone().applyQuaternion(rot).add(org));
+  const P0 = world(b.P), w = (i, a0, a1, z0, z1) => smoothstep(a0, a1, i) * (1 - smoothstep(z0, z1, i));
+  const A = A0.clone().applyQuaternion(rot);
+  // The others change from arrowhead slots to their pair's line on the straight before the break, where all the lines still run
+  // together, and back again on the last straight: a change made while the lines are far apart would have them racing across.
+  // Pairs: 2 is the mirror image and crosses with the player's pair; 3 and 4 do the same two crossings further up the line and higher.
+  const pairs = [
+    { slots: [[13, -1.5, 13], [26, -3, 26]], mir: true, along: 0, up: 35, in: 60, out: [215, 300], wing: [-11, -2, 24] },
+    { slots: [[-13, -1.5, 13], [-26, -3, 26]], mir: false, along: 320, up: 110, in: 135, out: [215, 390], wing: [11, -2, 24] },
+    { slots: [[39, -4.5, 39], [-39, -4.5, 39]], mir: true, along: 320, up: 150, in: 135, out: [215, 390], wing: [-11, -2, 24] },
+  ];
+  const paths = [{ P: P0, K: pathCurv(P0), stick: 1 }];
+  for (const pr of pairs) {
+    const wt = i => w(i, iB - pr.in, iB, iJ + pr.out[0], iJ + pr.out[1]);
+    const split = world(b.P.map(v => pr.mir ? mirror(v) : v)).map(v => v.addScaledVector(A, pr.along).setY(v.y + pr.up));
+    const form = slotPath(P0, pr.slots[0]), Q = smoothPath(form.map((v, i) => v.lerp(split[i], wt(i))), 4);
+    const formW = slotPath(P0, pr.slots[1]), pairW = slotPath(Q, pr.wing), QW = smoothPath(formW.map((v, i) => v.lerp(pairW[i], wt(i))), 4);
+    // In the arrowhead everyone leans toward the player with the leader; once split, the other pairs keep to their own lines.
+    const stick = i => 1 - wt(i);
+    paths.push({ P: Q, K: pathCurv(Q), stick }, { P: QW, K: pathCurv(QW), stick });
+  }
+  return { paths, cues: b.cues, dir: new V3(0, 0, -1).applyQuaternion(rot), L: N * PATH_DS };
+}
+// Flies an aircraft along a display path. All of them share one clock, m.s, which the leader moves on at the player's pace.
+// The attitude is the one a real aircraft would need: nose along the path, wings square to the lift the path calls for.
+function ridePath(ac, path, m, stick, isLead) {
+  const { P, K } = path, N = P.length - 1, T = new V3(), U = new V3(0, 1, 0), R = new V3(), a0 = new V3(), q = new THREE.Quaternion(), mat = new THREE.Matrix4();
+  const at = (arr, s, out) => { const x = clamp(s / PATH_DS, 0, N - 1e-3), i = x | 0; return out.lerpVectors(arr[i], arr[i + 1], x - i); };
   ac.rail = (a, dt) => {
-    if (!lead.alive) { a.rail = null; return; }
-    t += dt;
-    a.pos.set(off[0] + Math.sin(t * 0.9) * 0.5, off[1] + Math.sin(t * 1.3 + 1) * 0.4, off[2] + Math.sin(t * 0.6 + 2) * 0.6).applyQuaternion(lead.quat).add(lead.pos);
-    a.quat.copy(lead.quat); a.vel.copy(lead.vel); a.speed = lead.speed; a.acc.copy(lead.acc); a.onGround = false; a.angVel.set(0, 0, 0);
-    a.ctrl.roll = lead.ctrl.roll; a.ctrl.pitch = lead.ctrl.pitch; a.ctrl.throttle = lead.ctrl.throttle;
+    if (isLead) { m.sv += clamp(m.pace() - m.sv, -22 * dt, 22 * dt); m.s += m.sv * dt; if (m.s >= N * PATH_DS - 100) m.done = true; }
+    if (m.done) { a.rail = null; a.ctrl.roll = 0; a.ctrl.pitch = 0.05; a.ctrl.throttle = 0.8; return; }
+    at(P, m.s, a.pos); at(P, m.s + 6, T).sub(at(P, m.s - 6, a0)); const v = m.sv * T.length() / Math.min(12, m.s + 6); T.normalize();
+    a.pos.addScaledVector(m.lean, typeof stick === 'function' ? stick(m.s / PATH_DS) : stick);
+    at(K, m.s + m.sv * 0.45, a0).multiplyScalar(v * v); a.acc.copy(a0); a0.y += 9.81; a0.addScaledVector(T, -a0.dot(T));
+    // Close to zero g there is no lift to square the wings to, so they stay as they were.
+    if (a0.lengthSq() > 25) U.copy(a0).normalize(); else U.addScaledVector(T, -U.dot(T)).normalize();
+    R.crossVectors(T, U).normalize(); a0.crossVectors(R, T);
+    a.quat.slerp(q.setFromRotationMatrix(mat.makeBasis(R, a0, _m2.copy(T).negate())), Math.min(1, dt * 3.5));
+    a.vel.copy(T).multiplyScalar(v); a.speed = v; a.onGround = false; a.angVel.set(0, 0, 0);
+    a.ctrl.pitch = clamp((a.acc.length() / 9.81) / 4, 0, 1); a.ctrl.roll = 0; a.ctrl.yaw = 0; a.ctrl.throttle = 0.7;
   };
 }
 function leaderOnRunway(spec) {
@@ -1680,47 +1798,50 @@ const MISSIONS = [
   },
   {
     id: 'display', group: 'mission', name: 'Display day', plane: 'hawk', start: 'air',
-    brief: 'Seven aircraft, one shape, smoke on. The slot at the back of the arrowhead is yours: hold it through the whole display over the airfield.',
+    brief: 'Eight aircraft, smoke on. Arrive in one arrowhead, then break into pairs: follow your partner through crossovers, loops and a barrel roll. Each move is called on screen a few seconds early.',
     setup(m) {
-      // The display, as offsets from the airfield (east, height above it, south): a pass up the runway, a climbing turn round to
-      // the east, back for a second pass that snakes along the runway, a wide turn round to the west and a last pass into a climb.
-      const pts = [[0, 260, 3400], [0, 110, 1700], [0, 70, 200], [0, 80, -1300], [450, 190, -2700], [1700, 330, -3500], [3000, 400, -2700], [3500, 420, -1000], [3400, 400, 900], [2800, 320, 2600], [1500, 220, 3500], [300, 130, 3000],
-        [200, 80, 1700], [-200, 75, 800], [200, 75, -100], [-200, 80, -1000], [0, 120, -2000], [-700, 220, -3100], [-2000, 330, -3600], [-3200, 400, -2600], [-3600, 420, -900], [-3300, 380, 900], [-2400, 280, 2400], [-1000, 180, 3200], [0, 110, 2500],
-        [0, 70, 1000], [0, 70, -600], [0, 260, -2200], [0, 700, -4000]].map(([x, y, z]) => fieldPt(x, y, z));
-      const lead = spawnFriend(PLANES.hawk, pts[0], _m1.set(0, -8, -135));
-      m.line = makeLine(pts, PLANES.hawk, 1.0); lead.speed = 135;
-      // The whole team keeps pace with the player, and hard: the leader takes the player's own speed, faster still if the player has
-      // crept ahead of the slot and slower if he has dropped behind, so staying in place is a matter of steering and not of throttle.
-      m.ahead = 0; m.along = 135;
-      rideLine(lead, m.line, { accel: 22, brake: 22, free: true, onEnd: () => { m.done = true; },
-        pace: () => clamp(m.along + m.ahead * 0.6, Math.abs(m.ahead) > 400 ? 100 : 80, 200) });
-      // Arrowhead: leader at the point, two rows swept back from him, and the stem behind him where the player flies.
-      m.team = [lead];
-      for (const [k, off] of [[13, -1.5, 13], [-13, -1.5, 13], [26, -3, 26], [-26, -3, 26], [39, -4.5, 39], [-39, -4.5, 39]].entries()) {
-        const w = spawnFriend(PLANES.hawk, _m2.copy(pts[0]).add(_m1.set(off[0], off[1], off[2])), lead.vel); slotRail(w, lead, off, k * 1.7); m.team.push(w); w.noTag = true;
+      const plan = displayPlan(), lead = spawnFriend(PLANES.hawk, plan.paths[0].P[0], _m1.copy(plan.dir).multiplyScalar(150));
+      // The team keeps pace with the player, and hard: it takes the player's own speed, faster still if the player has crept
+      // ahead of the slot and slower if he has dropped behind, so staying in place is a matter of steering and not of throttle.
+      m.ahead = 0; m.along = 150; m.s = 0; m.sv = 150; m.plan = plan; m.lean = new V3(); m.err = new V3();
+      m.pace = () => clamp(m.along + m.ahead * 0.6, Math.abs(m.ahead) > 400 ? 100 : 60, 200);
+      m.team = [lead]; lead.noTag = true; ridePath(lead, plan.paths[0], m, 1, true);
+      for (let k = 1; k < plan.paths.length; k++) {
+        const w = spawnFriend(PLANES.hawk, plan.paths[k].P[0], lead.vel); w.noTag = true; w.ghost = true; m.team.push(w);
+        ridePath(w, plan.paths[k], m, plan.paths[k].stick, false);
       }
-      m.slot = [0, -4, 34]; m.spot = new V3(); m.inT = 0; m.allT = 0; m.smokeT = 0; m.lead = lead; lead.noTag = true;
-      player.pos.copy(pts[0]).add(_m1.set(m.slot[0], m.slot[1], m.slot[2] + 60)); player.vel.set(0, -8, -135); player.ctrl.throttle = 0.5;
-      m.objective = 'Close up into your slot';
+      m.slot = [0, -4, 34]; m.spot = new V3(); m.inT = 0; m.allT = 0; m.smokeT = 0; m.lead = lead; m.cue = null;
+      player.pos.copy(plan.paths[0].P[0]).addScaledVector(plan.dir, -m.slot[2] - 60).add(_m1.set(0, m.slot[1], 0)); player.vel.copy(plan.dir).multiplyScalar(150); player.ctrl.throttle = 0.8;
+      player.quat.copy(lead.quat);
+      m.objective = 'Close up behind your partner';
     },
     update(m, dt) {
       const p = player, lead = m.lead;
       m.spot.set(m.slot[0], m.slot[1], m.slot[2]).applyQuaternion(lead.quat).add(lead.pos);
-      const d = p.pos.distanceTo(m.spot), inSlot = d < 28;
+      const d = p.pos.distanceTo(m.spot), inSlot = d < 35;
       m.ahead = _m1.copy(p.pos).sub(m.spot).dot(lead.fwd(_m2)); m.along = p.vel.dot(_m2);
+      // The team leans toward the player: it gives up most of the sideways and vertical gap, up to 60 m, so a move starts as a
+      // nudge from the partner and only becomes the full move as the player follows it. The gap along the track is left to the pace.
+      m.err.copy(p.pos).sub(m.spot).add(m.lean); m.err.addScaledVector(_m2, -m.err.dot(_m2)).multiplyScalar(0.75);
+      if (m.t < 8) m.err.set(0, 0, 0);
+      const el = m.err.length(); if (el > 60) m.err.multiplyScalar(60 / el);
+      m.lean.lerp(m.err, Math.min(1, dt * 1.6));
       // The first few seconds are for joining up and are not marked.
       if (m.t > 8) { m.allT += dt; if (inSlot) m.inT += dt; }
       m.nav = inSlot ? null : m.spot; m.navLabel = 'SLOT';
       const share = m.allT > 0 ? m.inT / m.allT : 1;
       m.progress = share;
-      m.objective = inSlot ? `In position · ${Math.round(share * 100)}% of the display` : `Get back in your slot: ${Math.round(d)} m · ${Math.round(share * 100)}%`;
+      m.objective = inSlot ? `In position · ${Math.round(share * 100)}% of the display` : `Get back behind your partner: ${Math.round(d)} m · ${Math.round(share * 100)}%`;
+      // The next move is called 4.5 s before it starts and stays up while it is flown.
+      m.cue = null;
+      for (const c of m.plan.cues) if (c.s1 > m.s) { const t = (c.s0 - m.s) / Math.max(60, m.sv); if (t < 4.5) m.cue = { label: c.label, arrow: c.arrow, t }; break; }
       // Smoke from every aircraft in the team, the player's included.
       if ((m.smokeT -= dt) <= 0) {
         m.smokeT = 0.03;
         for (const a of [...m.team, p]) if (a.alive) puff(_m1.copy(a.pos).addScaledVector(a.fwd(_m2), -a.spec.length / 2), _m2.multiplyScalar(-6), 6, 4.5, 2.5, 0.96, 0.96, 0.98, 0.55);
       }
       if (d > 3000) return missionEnd(m, false, 'you left the display');
-      if (m.done) { for (const a of m.team) { a.ctrl.roll = 0; a.ctrl.pitch = 0.05; a.ctrl.throttle = 0.8; } missionEnd(m, share >= 0.6, share >= 0.6 ? `In position for ${Math.round(share * 100)}% of the display.` : `you were in position for only ${Math.round(share * 100)}% of the display; the team needs 60`); }
+      if (m.done) missionEnd(m, share >= 0.5, share >= 0.5 ? `In position for ${Math.round(share * 100)}% of the display.` : `you were in position for only ${Math.round(share * 100)}% of the display; the team needs 50`);
     },
   },
 ];
@@ -2228,7 +2349,7 @@ function simulate(dt) {
     for (const sx of [-player.spec.span / 2, player.spec.span / 2]) puff(_pp.set(sx, 0, 1).applyQuaternion(player.quat).add(player.pos), _pv.copy(player.vel).multiplyScalar(0.05), 0.5, 1.2, 3, 1, 1, 1, 0.35);
   }
   for (const e of [...enemies, ...friends]) {
-    if (!e.gone && !player.gone && e.pos.distanceToSquared(player.pos) < (e.noTag ? 36 : 100)) { destroy(e); destroy(player); }
+    if (!e.gone && !e.ghost && !player.gone && e.pos.distanceToSquared(player.pos) < (e.noTag ? 36 : 100)) { destroy(e); destroy(player); }
   }
   updateBullets(dt, all); updateStores(dt, all); updateLock(dt);
 
@@ -2487,6 +2608,23 @@ function drawHUD() {
         text(lab, ax, ay + 24, 12, 'center', '#ffe27a');
       }
       hud.strokeStyle = HUDC;
+    }
+    if (mm && mm.cue) {
+      // A called move: an arrow and its name, counting down, then solid while it is flown.
+      const c = mm.cue, now = c.t <= 0, col = now ? '#ffffff' : '#ffe27a', y = HH * 0.2, k = 26;
+      hud.save(); hud.translate(cx, y); hud.strokeStyle = col; hud.lineWidth = 4; hud.lineCap = 'round'; hud.lineJoin = 'round';
+      if (!now) hud.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(game.time * 7));
+      const arrow = ang => { hud.save(); hud.rotate(ang); hud.beginPath(); hud.moveTo(-k, 0); hud.lineTo(k, 0); hud.moveTo(k - 14, -12); hud.lineTo(k, 0); hud.lineTo(k - 14, 12); hud.stroke(); hud.restore(); };
+      if (c.arrow === 'left') arrow(Math.PI); else if (c.arrow === 'right') arrow(0); else if (c.arrow === 'up') arrow(-Math.PI / 2);
+      else if (c.arrow === 'cross') { arrow(-0.6); arrow(Math.PI + 0.6); }
+      else if (c.arrow === 'rollL' || c.arrow === 'rollR') {
+        const sg = c.arrow === 'rollL' ? -1 : 1;
+        hud.scale(sg, 1); hud.beginPath(); hud.arc(0, 0, k * 0.8, -Math.PI * 0.5, Math.PI * 0.9); hud.stroke();
+        hud.beginPath(); hud.moveTo(-k * 0.8 - 12, 0); hud.lineTo(-k * 0.76, 8); hud.lineTo(-k * 0.8 + 12, -6); hud.stroke();
+      }
+      hud.restore(); hud.lineWidth = 1.5; hud.strokeStyle = HUDC;
+      text(c.label, cx, y + k + 30, 24, 'center', col);
+      text(now ? 'NOW' : `in ${Math.ceil(c.t)}`, cx, y + k + 54, 16, 'center', col);
     }
     if (mm) {
       text(mm.objective || '', 24, 34, 15, 'left', '#ffe27a');
