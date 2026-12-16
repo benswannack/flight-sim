@@ -40,7 +40,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · three planes</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · Tomcat</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -377,7 +377,7 @@ const world = {};
 const SKINS = {
   spitfire: { a: 0x4b5839, b: 0x687174, under: 0xa9b5bb, scale: 0.2, hard: true, water: -0.14 },
   f16: { a: 0x77828f, b: 0x97a2ae, under: 0xa9b3bd, scale: 0.16, water: -0.3, spine: 2.2 },
-  a10: { a: 0x5f6a6e, b: 0x7c878a, under: 0x8f9a9c, scale: 0.13, water: -0.45 },
+  tomcat: { a: 0x858d95, b: 0x9aa2aa, under: 0xb4bac0, scale: 0.13, water: -0.4, spine: 2.4 },
   hawk: { a: 0x16223f, b: 0x1d2d52, under: 0x16223f, scale: 0.12, water: -3 },   // dark blue all over
 
   enemy: { a: 0x74492f, b: 0xaa8253, under: 0xb9b3a4, scale: 0.18, hard: true, spine: 0 },
@@ -441,7 +441,7 @@ function planeSkin(spec, enemy) {
   const M = {
     spitfire: { wing: [3.9, 0.15, 0.62], under: [3.6, 0.1, 0.5], fus: [2.3, 0.08, 0.36], fin: [4.75, 5.45, 0.5, 1.1] },
     f16: { wing: [3.0, 2.0, 0.36], under: [3.0, 2.0, 0.36], fus: [-4.9, -0.05, 0.26], fin: [5.55, 6.4, 3.12, 3.4] },
-    a10: { wing: [6.3, 0.25, 0.46], under: [6.3, 0.25, 0.46], fus: [-5.7, -0.05, 0.3], fin: [5.95, 7.3, 2.3, 2.6] },
+    tomcat: { wing: [6.6, 1.3, 0.5], under: [6.6, 1.3, 0.5], fus: [-5.9, -0.1, 0.3], fin: [7.9, 8.9, 3.0, 3.3] },
     hawk: { wing: [3.3, 0.85, 0.4], under: [3.3, 0.85, 0.4], fus: [2.9, 0.1, 0.3], fin: [5.0, 5.7, 2.3, 2.55] },
   }[spec.id];
   const roundel = (g, cx, cy, r, kind) => {
@@ -473,13 +473,13 @@ function planeSkin(spec, enemy) {
     for (const sx of [-1, 1]) rect(top, X(sx * 4.45) - 0.04 * s, (2.4 + L / 2) * s, 0.08, 0.6, SLIME);
     side.fillStyle = css(RED); side.beginPath(); side.moveTo(X(-3.2), Y(-0.38)); side.lineTo(X(-2.85), Y(-0.38)); side.lineTo(X(-3.02), Y(-0.6)); side.fill();   // intake warning
     streak(side, X(4.6), Y(-0.3), X(5.9), Y(-0.3), 0.5, 0.35);
-  } else {
-    rect(side, X(f0), Y(fy0), fw, fy1 - fy0, 0x35506e); label('AX', 6.5, 1.75, 0.46, 0x2c3236); label('808', 6.55, 1.2, 0.26, 0x2c3236);
-    rect(side, X(-5.3), Y(0.3), 0.7, 0.07, SLIME); rect(side, X(6.2), Y(0.75), 0.6, 0.07, SLIME);
-    for (const sx of [-1, 1]) rect(top, X(sx * 8.45) - 0.04 * s, (0.1 + L / 2) * s, 0.08, 0.7, SLIME);
-    bot.fillStyle = css(0x3f484c); bot.beginPath(); bot.ellipse(X(0), (-4.3 + L / 2) * s, 0.42 * s, 1.1 * s, 0, 0, 6.3); bot.fill();   // false canopy painted underneath
-    streak(side, X(-7.6), Y(-0.42), X(-5.6), Y(-0.42), 0.4, 0.55);   // gun soot
-    streak(side, X(5.2), Y(1.25), X(7.4), Y(1.3), 0.7, 0.3);
+  } else if (spec.id === 'tomcat') {
+    rect(side, X(f0), Y(fy0), fw, fy1 - fy0, 0x23272c); label('VA', 7.6, 2.0, 0.5, 0x23272c); label('100', 7.75, 1.4, 0.3, 0x23272c);
+    rect(side, X(-L / 2), 0, L / 2 - 8.0, SIDE_H, 0x30363c, 0.45); rect(top, 0, 0, L, L / 2 - 8.0, 0x30363c, 0.45); rect(bot, 0, 0, L, L / 2 - 8.0, 0x30363c, 0.45);   // radome
+    rect(side, X(-8.0), Y(0.72), 0.9, 0.3, 0x0c0f14, 0.7);   // anti-glare panel ahead of the windscreen
+    rect(side, X(-6.6), Y(0.3), 0.8, 0.07, SLIME); rect(side, X(7.2), Y(2.4), 0.07, 0.6, SLIME);   // formation lights
+    for (const sx of [-1, 1]) rect(top, X(sx * 9.4) - 0.04 * s, (1.6 + L / 2) * s, 0.08, 0.7, sx < 0 ? RED : 0x2f8a4a);   // wingtip lights
+    streak(side, X(6.6), Y(-0.4), X(8.4), Y(-0.4), 0.6, 0.35);
   }
   const tex = (g) => { const t = new THREE.CanvasTexture(g.canvas); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshLambertMaterial({ map: t }); };
   return (skinCache[key] = { top: tex(top), bot: tex(bot), side: tex(side), under: new THREE.MeshLambertMaterial({ color: sk.under }), paint: new THREE.MeshLambertMaterial({ color: sk.b }) });
@@ -543,7 +543,7 @@ function plateGeo(pts, kind, L, tRoot, tTip = tRoot, half = 1) {
 }
 
 function makeModel(spec, enemy) {
-  const grp = new THREE.Group(), glows = [], moving = [], L = spec.texL, half = spec.span / 2, skin = planeSkin(spec, enemy);
+  const grp = new THREE.Group(), glows = [], moving = [], swing = [], L = spec.texL, half = spec.span / 2, skin = planeSkin(spec, enemy);
   const flat = (hex) => new THREE.MeshLambertMaterial({ color: hex });
   const dark = flat(0x1d2024), metal = flat(0x5b6066), hole = new THREE.MeshBasicMaterial({ color: 0x07090b, side: THREE.DoubleSide });
   const glass = new THREE.MeshPhongMaterial({ color: 0x1b2a36, specular: 0x8fa3b5, shininess: 35, flatShading: true });
@@ -647,27 +647,36 @@ function makeModel(spec, enemy) {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1.65, 24), new THREE.MeshBasicMaterial({ color: 0x9aa4ad, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
     prop.add(disc); grp.add(prop);
     grp.userData.prop = prop; grp.userData.propDisc = disc;
-  } else {
-    const wt = [0.34, 0.14], tt = [0.14, 0.14];
-    body([[-7.9, 0.04, 0.05, -0.15], [-7.3, 0.3, 0.36, -0.1], [-6.1, 0.58, 0.68, -0.02, 2.4], [-4.6, 0.74, 0.9, 0.05, 2.6], [-2, 0.82, 0.95, 0.05, 2.6], [1, 0.8, 0.9, 0.05, 2.6], [4, 0.6, 0.7, 0.1, 2.4], [6.4, 0.36, 0.4, 0.2], [7.5, 0.14, 0.2, 0.25]]);
-    add(tube(0.13, 0.13, 1.0, 8), dark, 0, -0.42, -7.75);   // the gun
-    canopy([[-5.7, 0.1, 0.03, 0.56], [-5.15, 0.36, 0.42, 0.66, 3], [-4.5, 0.46, 0.62, 0.78, 2.6], [-3.6, 0.47, 0.66, 0.84, 2.4], [-2.9, 0.4, 0.44, 0.88, 2.4], [-2.3, 0.16, 0.08, 0.9]], [-5.15, -4.45, -2.9]);
-    pair([[0.8, -1.4], [8.75, -0.5], [8.75, 1.1], [8.5, 1.12], [8.5, 0.52], [6.2, 0.69], [6.2, 1.29], [6.0, 1.31], [6.0, 0.56], [3.3, 0.76], [3.3, 1.51], [0.8, 1.7]], -0.5, wt);   // notched for flap and aileron
-    hinge([[3.33, 0.76], [5.97, 0.56], [5.97, 1.31], [3.33, 1.51]], -0.5, wt, { flap: 0.7 });
-    hinge([[6.23, 0.69], [8.47, 0.52], [8.47, 1.12], [6.23, 1.29]], -0.5, wt, { roll: 0.35 });
-    pair([[0.2, 5.6], [2.95, 5.6], [2.95, 7.3], [2.8, 7.3], [2.8, 6.75], [0.4, 6.75], [0.4, 7.3], [0.2, 7.3]], 0.15, tt);
-    hinge([[0.42, 6.75], [2.78, 6.75], [2.78, 7.3], [0.42, 7.3]], 0.15, tt, { elev: 0.45 });
+  } else if (spec.id === 'tomcat') {
+    const wt = [0.3, 0.08], tt = [0.12, 0.08], gt = [0.34, 0.3], [px, py, pz] = spec.sweep.pivot;
+    // Nose and cockpit, then the wide flat body ("pancake") that runs back between the engines.
+    body([[-9.5, 0.03, 0.03, -0.1], [-8.6, 0.3, 0.32, -0.05], [-7.2, 0.55, 0.6, 0.02, 2.4], [-5.6, 0.72, 0.8, 0.1, 2.6], [-3.6, 0.85, 0.88, 0.12, 2.8], [-1.5, 0.95, 0.8, 0.1, 3], [1, 0.9, 0.6, 0.1, 3], [3.5, 0.7, 0.42, 0.08, 3], [6, 0.4, 0.3, 0.05, 3]]);
+    body([[-2.2, 1.5, 0.3, 0.02, 4], [0, 2.3, 0.36, 0.02, 4], [4, 2.3, 0.34, 0, 4], [7.2, 2.1, 0.2, -0.05, 4], [8.6, 0.5, 0.08, -0.05, 4]], 0, 12);
+    add(tube(0.018, 0.03, 0.9, 6), metal, 0, -0.1, -9.9);   // pitot
+    canopy([[-7.4, 0.08, 0.02, 0.6], [-6.8, 0.34, 0.4, 0.66, 2.6], [-5.8, 0.44, 0.62, 0.8, 2.4], [-4.4, 0.46, 0.66, 0.9, 2.4], [-3.2, 0.42, 0.5, 0.92, 2.4], [-2.2, 0.16, 0.1, 0.9]], [-6.8, -5.1, -3.2]);   // long two-seat hood
+    // Fixed gloves: the triangular shoulders the wings pivot in.
+    pair([[0.8, -3.6], [3.5, -0.3], [3.5, 3.6], [0.8, 3.6]], py - 0.02, gt);
+    // The swinging panels, drawn spread. Each hangs on a group at its pivot, so the wing turns about that point with its flap.
+    const panel = [[2.6, -0.75], [9.75, 1.35], [9.75, 2.45], [8.9, 2.5], [8.9, 2.0], [3.6, 2.35], [3.6, 2.85], [2.6, 2.9]];
+    const flapP = [[3.63, 2.35], [8.87, 2.0], [8.87, 2.5], [3.63, 2.85]], zh = (flapP[0][1] + flapP[1][1]) / 2;
+    for (const mir of [false, true]) {
+      const sd = mir ? -1 : 1, g = new THREE.Group(); g.position.set(sd * px, py, pz);
+      g.add(new THREE.Mesh(wingGeo(panel, mir, wt).translate(-sd * px, 0, -pz), wingM));
+      const fg = new THREE.Group(); fg.position.set(0, 0, zh - pz); fg.add(new THREE.Mesh(wingGeo(flapP, mir, wt).translate(-sd * px, 0, -zh), wingM)); g.add(fg);
+      grp.add(g); swing.push({ g, side: sd }); moving.push({ g: fg, side: sd, flap: 0.6 });
+    }
+    // All-moving tailplanes, which also split to roll the aircraft: there are no ailerons on a swing wing.
+    hinge([[1.7, 7.5], [4.6, 8.6], [4.6, 9.2], [1.7, 9.0], [1.7, 6.3]], -0.2, tt, { elev: 0.4, roll: 0.22 });
     for (const sx of [-1, 1]) {
-      // Engine pods high on the rear fuselage, with a dark fan face in front.
-      body([[1.75, 0.62, 0.62, 1.25], [2.1, 0.82, 0.82, 1.25], [4.4, 0.8, 0.8, 1.25], [5.4, 0.52, 0.52, 1.25]], sx * 1.45, 12);
-      add(new THREE.CircleGeometry(0.6, 12), hole, sx * 1.45, 1.25, 1.8); add(cone(0.2, 0.4), metal, sx * 1.45, 1.25, 1.78);
-      add(new THREE.CircleGeometry(0.5, 12), hole, sx * 1.45, 1.25, 5.39);
-      add(new THREE.BoxGeometry(0.55, 0.5, 1.7), skin.paint, sx * 0.95, 0.95, 3.4);   // pylon joining pod to fuselage
-      body([[-1.8, 0.04, 0.04, -0.76], [-1.1, 0.3, 0.3, -0.76], [1.0, 0.3, 0.3, -0.76], [2.0, 0.05, 0.05, -0.76]], sx * 2.6, 8);   // wheel pod
-      for (const px of [4.1, 5.5, 6.9]) add(new THREE.BoxGeometry(0.1, 0.28, 1.2), metal, sx * px, -0.78, 0.3);   // weapon pylons
-      fin([[5.5, 0.1], [6.0, 2.6], [7.3, 2.6], [7.3, 2.4], [6.8, 2.4], [6.8, 0.3], [7.3, 0.3], [7.3, 0.1]], sx * 2.95, 0.14);
-      rudder([[6.8, 0.3], [6.8, 2.4], [7.3, 2.4], [7.3, 0.3]], sx * 2.95, 0.14);
-      glow(0.42, sx * 1.45, 1.25, 5.41);
+      // Engine nacelles under the body, set well apart, with sharp raked intakes in front and nozzles behind.
+      body([[-3.6, 0.5, 0.55, -0.5, 6], [-2.4, 0.62, 0.72, -0.5, 5], [1, 0.68, 0.76, -0.5, 4], [5, 0.66, 0.7, -0.45, 3], [7.8, 0.58, 0.58, -0.4, 2.4]], sx * 1.6, 12);
+      add(new THREE.PlaneGeometry(1.0, 1.1), hole, sx * 1.6, -0.5, -3.62);
+      add(tube(0.44, 0.56, 0.9), dark, sx * 1.6, -0.4, 8.2);
+      fin([[5.2, 0.3], [6.2, 0.4], [7.9, 3.3], [8.9, 3.3], [8.86, 3.0], [8.3, 3.0], [8.3, 0.6], [8.74, 0.6], [8.7, 0.3]], sx * 1.6, 0.13);
+      rudder([[8.3, 0.6], [8.3, 3.0], [8.86, 3.0], [8.74, 0.6]], sx * 1.6, 0.13);
+      fin([[5.6, -1.1], [7.2, -1.1], [7.0, -1.6], [6.1, -1.6]], sx * 1.6, 0.06);   // ventral fins
+      add(new THREE.BoxGeometry(0.1, 0.3, 1.6), metal, sx * 3.0, -0.2, 0.2);        // glove pylons
+      glow(0.43, sx * 1.6, -0.4, 8.66);
     }
   }
   // Each leg hangs from a pivot at its top and swings up about it: forward, aft, or outward along the wing.
@@ -693,7 +702,7 @@ function makeModel(spec, enemy) {
     return g;
   });
   grp.userData.stores = stores;
-  grp.userData.legs = legs; grp.userData.moving = moving;
+  grp.userData.legs = legs; grp.userData.moving = moving; grp.userData.swing = swing;
   grp.userData.glows = glows;
   scene.add(grp);
   return grp;
@@ -718,6 +727,24 @@ const PLANES = {
     gear: { main: [1.2, -1.9, 0.8], nose: [0, -1.9, -3.6], belly: -1.0, tipY: 0, maxSink: 7.5, area: 1.0, fold: { main: 'fwd', nose: 'aft' } },
     stores: { type: 'ir', n: 4, at: [[4.77, 0.2, 2.3], [-4.77, 0.2, 2.3], [3.2, -0.25, 2.3], [-3.2, -0.25, 2.3]] }, flares: 30,
     hp: 100, hitRadius: 7, cruise: 200, cam: { h: 5, d: 24, eye: [0, 1.05, -3.6] },
+  },
+  tomcat: {
+    name: 'Tomcat', full: 'F-14 Tomcat', blurb: 'Big twin-engine swing-wing fighter. Wings out: slow and tight. Wings back: very fast, wide turns.',
+    colors: [0x8a9199, 0x9aa1a8],
+    // Inertias scaled from the F-16's by mass and size. Wing figures are for the wings spread; `sweep` says what changes
+    // with them fully back: lift slope, body drag (given as the spread multiple of the swept figure the top speeds fix), roll.
+    mass: 24000, I: [330000, 380000, 90000], span: 19.5, length: 19.1,
+    wing: { S: 52.5, AR: 7.2, e: 0.8, stall: 0.36, inc: 0, z: 0.3 }, dihedral: 0,
+    tail: { S: 13, cla: 3.0, arm: 7.2 }, fin: { S: 9.5, cla: 2.8, arm: 6.6, h: 1.6 },
+    thrust: { mil: 140000, ab: 310000, lapse: 0.25, spool: 0.35 },
+    topSpeed: { mil: 315, ab: 430 },
+    limits: { g: 8, pitchRate: 0.45, rollRate: 2.6, rollVref: 150 },
+    sideArea: 3, vertArea: 3, brakeArea: 2.5, grip: 2.0, bleed: { area: 10, from: 150, full: 240, spread: true },
+    sweep: { lift: 0.65, drag: 2.6, roll: [0.75, 1.3], time: 2.6, angle: 0.87, pivot: [2.7, 0.18, 0.6] },
+    gun: { name: 'M61 20 mm', rounds: 675, rof: 100, speed: 1050, dmg: 12, spread: 0.005 },
+    gear: { main: [2.1, -2.4, 1.2], nose: [0, -2.4, -5.6], belly: -1.25, tipY: 0.2, maxSink: 8.5, area: 1.6, fold: { main: 'fwd', nose: 'fwd' }, top: -0.6 },
+    stores: { type: 'ir', n: 4, at: [[3.0, -0.5, 0.2], [-3.0, -0.5, 0.2], [0.55, -0.95, 1.5], [-0.55, -0.95, 1.5]] }, flares: 30,
+    hp: 150, hitRadius: 9, cruise: 210, cam: { h: 6, d: 31, eye: [0, 1.3, -5.9] },
   },
   hawk: {
     name: 'Hawk T1', full: 'Hawk T1', blurb: 'Small, nimble jet trainer in navy blue. Quick to roll, no afterburner, no missiles: one 30 mm cannon.',
@@ -838,12 +865,12 @@ function deriveGear(sp) {
 for (const id in PLANES) { derive(id, PLANES[id]); deriveGear(PLANES[id]); }
 
 // ───────────────────────── flight model ─────────────────────────
-let oCl = 0, oCd = 0, gripNow = 0;
+let oCl = 0, oCd = 0, gripNow = 0, liftNow = 1;
 function coeffs(a, sf) {
   const aa = Math.abs(a), sn = Math.sin(a), end = sf.stall + STALL_WIDTH;
   const fpL = 1.05 * Math.sin(2 * a), fpD = SURF_CD0 + 1.9 * sn * sn;
   if (aa >= end) { oCl = fpL; oCd = fpD; return; }
-  let lin = sf.cla * clamp(a, -sf.stall, sf.stall);
+  let lin = sf.cla * (sf.ail ? liftNow : 1) * clamp(a, -sf.stall, sf.stall);   // liftNow: a swing wing lifts less swept back
   const att = SURF_CD0 + sf.K * lin * lin;
   // Extra wing lift in the upper half of the usable range, without the drag that would normally come with it.
   // Hard turns come out tighter and hold their speed better, while cruise and the approach are left as they were.
@@ -878,6 +905,7 @@ class Aircraft {
     this.alive = true; this.dying = false; this.gone = false; this.deadT = 0;
     this.alpha = 0; this.g = 1; this.speed = 0; this.mach = 0; this.smokeT = 0;
     this.stick.pitch = this.stick.roll = this.stick.yaw = 0;
+    this.sweep = 0; this.sweepWant = 0;   // swing wings: 0 spread, 1 fully back
     this.gearDown = false; this.gear = 0; this.onGround = false; this.gearFail = false; this.contact = [false, false, false];
     this.mesh.visible = true;
   }
@@ -928,7 +956,8 @@ class Aircraft {
     s.roll = approach(s.roll, c.roll, (Math.abs(c.roll) < Math.abs(s.roll) ? 14 : 9) * TUNE.rollSnap * dt);
     s.yaw = approach(s.yaw, c.yaw, 5 * dt);
     this.thr = approach(this.thr, this.alive ? c.throttle : 0, sp.thrust.spool * dt);
-    this.gear = approach(this.gear, this.gearDown ? 1 : 0, dt / 2.5);   // flaps travel with the gear
+    this.gear = approach(this.gear, this.gearDown ? 1 : 0, dt / 2.5);
+    const sw = this.spec.sweep; if (sw) this.sweep = approach(this.sweep, this.sweepWant, dt / sw.time);   // flaps travel with the gear
     if (this.rail && this.alive) return this.rail(this, dt);   // scripted flight path: see ridePath
 
     _qi.copy(this.quat).invert();
@@ -938,7 +967,8 @@ class Aircraft {
     this.speed = _vb.length(); this.mach = mach;
     this.alpha = Math.atan2(-_vb.y, -_vb.z);
 
-    const kA = sp.kA * Math.min(1, lim.rollVref / V), kR = 0.12 * Math.min(1, (150 / V) ** 2);
+    const swRoll = sw ? sw.roll[0] + (sw.roll[1] - sw.roll[0]) * this.sweep : 1;   // short swept wings roll faster
+    const kA = sp.kA * swRoll * Math.min(1, lim.rollVref / V), kR = 0.12 * Math.min(1, (150 / V) ** 2);
     // Fly-by-wire pitch: the stick commands a pitch rate and a PI loop drives the tail to hold it,
     // so releasing the stick holds the nose where it is instead of letting it spring back.
     const gs = clamp(PITCH_AUTH_REF / (0.5 * rho * V * V * sp.pitchAuth), 0.3, 4);   // constant loop gain across speed and type
@@ -973,7 +1003,7 @@ class Aircraft {
     // the less roll is on offer. Ease the stick forward and the full roll rate comes back.
     // Roll is a rate command too: the ailerons over-deflect until the roll rate matches the stick, then back off,
     // and they push against the roll when the stick is let go. The roll starts at once and stops where you leave it.
-    const pMax = lim.rollRate * Math.min(1, V / lim.rollVref), rollAsk = s.roll * (1 - ROLL_AOA * smoothstep(0.45, 1, this.alpha / sp.alphaLim));
+    const pMax = lim.rollRate * swRoll * Math.min(1, V / lim.rollVref), rollAsk = s.roll * (1 - ROLL_AOA * smoothstep(0.45, 1, this.alpha / sp.alphaLim));
     const ail = kA * clamp(rollAsk + ROLL_FB * (rollAsk + w.z / pMax), -ROLL_MAX, ROLL_MAX);
     const rud = clamp(-kR * (1 + 0.5 * TUNE.skid) * s.yaw - (0.1 / (1 + TUNE.skid)) * w.y, -0.3, 0.3);   // ω.y term: yaw damper, weaker with more skid
 
@@ -986,7 +1016,7 @@ class Aircraft {
       _vb.x -= amp * (Math.sin(t * 1.7 + 2.2) * 0.5 + Math.sin(t * 4.1 + 0.9) * 0.4);
       gustRoll = amp * 0.06 * (Math.sin(t * 1.3 + 4.0) + Math.sin(t * 3.7 + 2.9) * 0.7 + Math.sin(t * 8.3) * 0.4);
     }
-    gripNow = GRIP * TUNE.grip * (sp.grip || 1) * (1 - this.gear);   // none with the gear down: in the flare it only made the aircraft float
+    gripNow = GRIP * TUNE.grip * (sp.grip || 1) * (1 - this.gear); liftNow = sw ? 1 + (sw.lift - 1) * this.sweep : 1;   // none with the gear down: in the flare it only made the aircraft float
     _F.set(0, 0, 0); _T.set(0, 0, 0);
     for (const sf of sp.surfaces) {
       _vl.crossVectors(w, sf.r).add(_vb);
@@ -1023,8 +1053,8 @@ class Aircraft {
     const idle = (1 - Math.min(this.thr, 1)) ** 2 * (sp.thrust.power ? 1.6 : 0.8);
     // A fast jet pulled hard scrubs its speed off quickly, down toward the speed where it turns tightest; below that the
     // turn costs no more than before. Without it a turn begun fast stays kilometres wide (the owner's complaint about the F-16).
-    const bl = sp.bleed, scrub = bl ? bl.area * smoothstep(bl.from, bl.full, V) * clamp(this.g / lim.g, 0, 1) ** 2 : 0;
-    _F.z -= k * _vb.z * (sp.bodyCdA * (1 + sp.waveK * smoothstep(0.9, 1.1, mach) + idle) + sp.wing.S * 0.7 * aX * aX + scrub + sp.brakeArea * c.brake + sp.gear.area * 1.6 * this.gear + (this.alive ? 0 : 1));
+    const bl = sp.bleed, scrub = bl ? bl.area * (bl.spread ? 1 - this.sweep : 1) * smoothstep(bl.from, bl.full, V) * clamp(this.g / lim.g, 0, 1) ** 2 : 0;   // `spread`: only with swing wings out
+    _F.z -= k * _vb.z * (sp.bodyCdA * (1 + sp.waveK * smoothstep(0.9, 1.1, mach) + idle + (sw ? (sw.drag - 1) * (1 - this.sweep) : 0)) + sp.wing.S * 0.7 * aX * aX + scrub + sp.brakeArea * c.brake + sp.gear.area * 1.6 * this.gear + (this.alive ? 0 : 1));
     // Ground cushion: with the gear down, the last few metres of a descent are slowed, a much stronger version
     // of real ground effect. A steady approach then touches down inside the gear's limit without a perfect flare.
     if (this.gear > 0.99 && this.alive && this.vel.y < -1.5) {
@@ -1250,6 +1280,7 @@ function resetGame(startMode = game.startMode) {
     say(`${keyOf('ShiftLeft')}: power.  Pull back at ${Math.round(player.spec.vStall * 1.944 * 1.15 / 5) * 5} kt.  ${keyOf('KeyG')}: gear up`, 10);
   } else {
     player.pos.set(AIRFIELD.x, AIRFIELD.h + 1600, AIRFIELD.z + 7000); player.vel.set(0, 0, -player.spec.cruise);
+    if (player.spec.sweep) player.sweep = player.sweepWant = 1;
     player.ctrl.throttle = 0.8;
     if (game.mode === 'arcade') say('Bandits inbound', 3);
   }
@@ -1304,7 +1335,7 @@ const keys = {};
 // Key remapping. The game itself only ever sees the original key of each action; a pressed key is translated to that on the
 // way in. A key that has lost its action to another key does nothing.
 const ACTIONS = [['KeyS', 'Pull up'], ['KeyW', 'Push down'], ['KeyA', 'Roll left'], ['KeyD', 'Roll right'], ['KeyQ', 'Rudder left'], ['KeyE', 'Rudder right'],
-  ['ShiftLeft', 'Throttle up, afterburner past 100%'], ['KeyZ', 'Throttle down'], ['KeyB', 'Airbrake and wheel brakes (hold)'], ['KeyG', 'Landing gear and flaps'],
+  ['ShiftLeft', 'Throttle up, afterburner past 100%'], ['KeyZ', 'Throttle down'], ['KeyB', 'Airbrake and wheel brakes (hold)'], ['KeyG', 'Landing gear and flaps'], ['KeyV', 'Aircraft mode (Tomcat: swing the wings)'],
   ['Space', 'Guns'], ['KeyF', 'Missile (jets only)'], ['KeyX', 'Flares'], ['KeyC', 'Camera: chase / locked / cockpit'], ['KeyT', 'Feel settings (live sliders)'],
   ['KeyP', 'Pause'], ['KeyM', 'Mute'], ['KeyN', 'Back to this menu']];
 const bind = {}; let keyFrom = {}, keyWait = null;
@@ -1342,6 +1373,7 @@ window.addEventListener('keydown', (ev) => {
   }
   if (e.code === 'KeyT') tunePanel.style.display = tunePanel.style.display === 'block' ? 'none' : 'block';
   if (e.code === 'KeyG') toggleGear();
+  if (e.code === 'KeyV') toggleMode();
   if (e.code === 'KeyP' && game.state !== 'menu') game.paused = !game.paused;
   if (e.code === 'KeyM') sound.muted = !sound.muted;
   if (e.code === 'KeyN' && game.state !== 'menu') { game.state = 'menu'; game.paused = false; buildMissionList(); startEl.style.display = 'flex'; }
@@ -1966,6 +1998,13 @@ function toggleGear() {
   player.gearDown = !player.gearDown;
   say(player.gearDown ? 'Gear and flaps down' : 'Gear and flaps up', 2);
 }
+// One key for whatever a type can change about itself in flight. Only the Tomcat has anything: its wings.
+function toggleMode() {
+  if (game.state !== 'play' || !player.alive) return;
+  if (!player.spec.sweep) { say('This aircraft has no other mode', 2); return; }
+  player.sweepWant = player.sweepWant ? 0 : 1;
+  say(player.sweepWant ? 'Wings back: fast, wide turns' : 'Wings out: slow, tight turns', 2.5);
+}
 let padGearLatch = false;
 function readInput(dt) {
   const c = player.ctrl;
@@ -2065,6 +2104,7 @@ function formFly(ac, lead, off) {
 }
 function aiUpdate(e, dt) {
   const c = e.ctrl, ai = e.ai, p = ai.target && ai.target.alive ? ai.target : player;
+  if (e.spec.sweep) e.sweepWant = e.speed > 205 ? 1 : e.speed < 170 ? 0 : e.sweepWant;   // wings back when fast, out when slow
   if (ai.drone) return;   // test hook: leave the controls alone
   // A wingman holds station on his leader until the fight is close, and rejoins when it opens out again.
   if (ai.form && ai.form.lead.alive && !e.inbound && e.pos.distanceTo(p.pos) > 2600) { formFly(e, ai.form.lead, ai.form.off); c.fire = false; c.missile = false; c.flare = false; return; }
@@ -2484,6 +2524,7 @@ function updateCamera(dt) {
       if (mv.tucked) mv.g.visible = ease > 0.01;   // a split flap lies hidden under the wing until it is lowered
       else mv.g.rotation.x = (mv.flap || 0) * ease - (mv.roll || 0) * mv.side * ac.stick.roll + (mv.elev || 0) * clamp(ac.elev / 0.5 - 0.5 * ac.stick.pitch, -1, 1);   // part stick, so a push shows as clearly as a pull
     }
+    if (ud.swing) for (const sg of ud.swing) sg.g.rotation.y = -sg.side * ac.spec.sweep.angle * smoothstep(0, 1, ac.sweep);   // eased at both ends, like a heavy part on a screw jack
     ac.mesh.userData.stores.forEach((st, i) => { st.visible = i < ac.msl; });
     for (const gl of ac.mesh.userData.glows) gl.scale.setScalar(0.35 + Math.min(ac.thr, 1) * 0.55 + Math.max(0, ac.thr - 1) * 1.2);
     const prop = ac.mesh.userData.prop;
@@ -2668,6 +2709,7 @@ function drawHUD() {
     if (p.spec.stores.n) text((ir ? 'MSL  ' : 'RKT  ') + Math.floor(p.msl) + (ir ? '   FLR  ' + p.flares : ''), bx + 110, by - 16, 14, 'left', p.msl >= 1 ? HUDC : '#ff6a5a');
     text(game.mode === 'mission' && game.m ? game.m.def.name.toUpperCase() : `WAVE ${game.wave}   KILLS ${game.kills}`, W - 24, by - 16, 14, 'right');
 
+    if (p.spec.sweep) text(p.sweep > 0.99 ? 'WINGS BACK' : p.sweep > 0.01 ? 'WINGS ..' : 'WINGS OUT', bx, by - 120, 12, 'left', p.sweep > 0.01 && p.sweep < 0.99 ? '#ffe27a' : HUDC);
     text(p.gear > 0.99 ? 'GEAR DN' : p.gear > 0.01 ? 'GEAR ..' : 'GEAR UP', bx, by - 106, 12, 'left', p.gear > 0.99 ? HUDC : p.gear > 0.01 ? '#ffe27a' : '#8fa89a');
     // Friendly aircraft: a blue box, so nobody shoots the wrong one.
     for (const f of friends) {
