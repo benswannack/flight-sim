@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · tougher bombers, look views</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · camera views on C</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1674,7 +1674,7 @@ const keys = {};
 // way in. A key that has lost its action to another key does nothing.
 const ACTIONS = [['KeyS', 'Pull up'], ['KeyW', 'Push down'], ['KeyA', 'Roll left'], ['KeyD', 'Roll right'], ['KeyQ', 'Rudder left'], ['KeyE', 'Rudder right'],
   ['ShiftLeft', 'Throttle up'], ['KeyR', 'Afterburner (hold)'], ['KeyZ', 'Throttle down'], ['KeyB', 'Airbrake and wheel brakes (hold)'], ['KeyG', 'Landing gear and flaps'], ['KeyV', 'Aircraft mode (Tomcat wings, Harrier nozzles)'],
-  ['Space', 'Guns'], ['KeyF', 'Missile or bomb'], ['KeyX', 'Flares'], ['KeyC', 'Camera: chase / locked / cockpit'], ['KeyL', 'Look behind (hold)'], ['KeyK', 'Look straight down (hold)'], ['KeyT', 'Feel settings (live sliders)'],
+  ['Space', 'Guns'], ['KeyF', 'Missile or bomb'], ['KeyX', 'Flares'], ['KeyC', 'Camera: chase / locked / cockpit / behind / down'], ['KeyT', 'Feel settings (live sliders)'],
   ['KeyP', 'Pause'], ['KeyM', 'Mute'], ['KeyN', 'Back to this menu']];
 const bind = {}; let keyFrom = {}, keyWait = null;
 const keyName = (c) => c.replace(/^Key|^Digit/, '').replace(/^Arrow(.*)$/, '$1 arrow').replace(/^(Shift|Control|Alt|Meta)(Left|Right)$/, '$2 $1').replace(/^Numpad/, 'Num ');
@@ -1706,8 +1706,8 @@ window.addEventListener('keydown', (ev) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code) || e.code === 'Space') ev.preventDefault();
   if (e.repeat) return;
   if (e.code === 'KeyC') {
-    if (game.cockpit) game.cockpit = false; else if (game.camLock) { game.camLock = false; game.cockpit = true; } else game.camLock = true;
-    say(game.cockpit ? 'Cockpit camera' : game.camLock ? 'Locked chase camera' : 'Chase camera', 1.5);
+    if (game.look === 2) game.look = 0; else if (game.look) game.look = 2; else if (game.cockpit) { game.cockpit = false; game.look = 1; } else if (game.camLock) { game.camLock = false; game.cockpit = true; } else game.camLock = true;
+    say(game.look === 2 ? 'Looking straight down' : game.look ? 'Looking behind' : game.cockpit ? 'Cockpit camera' : game.camLock ? 'Locked chase camera' : 'Chase camera', 1.5);
   }
   if (e.code === 'KeyT') tunePanel.style.display = tunePanel.style.display === 'block' ? 'none' : 'block';
   if (e.code === 'KeyG') toggleGear();
@@ -2948,10 +2948,10 @@ function updateCamera(dt) {
   const rush = player.alive && !player.onGround ? smoothstep(0.4, 1, speedRatio) * smoothstep(150, 20, lowAgl) : 0;   // fast and low
   const shake = game.shake * 0.5 + buffetOf(player) * 0.35 + smoothstep(5, 9, Math.abs(player.g)) * 0.1 + rush * 0.12;
   for (const ac of [player, ...enemies, ...friends]) updateShadow(ac);
-  const look = player.gone ? 0 : keys.KeyL ? 1 : keys.KeyK ? 2 : 0;
+  const look = player.gone ? 0 : game.look || 0;
   player.mesh.visible = !player.gone && (!game.cockpit || look > 0);
   if (look) {
-    // Held views. Behind: from ahead of the nose looking back along the aircraft. Down: from above it looking at the
+    // Two more views on the camera key. Behind: from ahead of the nose looking back along the aircraft. Down: from above it looking at the
     // ground with the nose at the top of the screen; bombs keep the aircraft's speed, so they burst right underneath.
     camQ.copy(player.quat); camQ1.copy(camQ); camVel.copy(player.vel);
     const cd = player.spec.cam.d * TUNE.camDist;
