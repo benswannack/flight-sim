@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · bomber escorts</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · tougher bombers, look views</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1023,7 +1023,7 @@ const PLANES = {
     gun: { name: 'none', rounds: 0, rof: 1, speed: 800, dmg: 0, spread: 0 },
     gear: { main: [4.7, -3.6, 1.5], nose: [0, -3.6, -9.5], belly: -1.7, tipY: -0.5, maxSink: 6, area: 6, fold: { main: 'fwd', nose: 'fwd' }, top: -1.0, wheel: 1.8 },
     stores: { type: 'bomb', n: 14, at: [] }, flares: 40,
-    hp: 320, hitRadius: 15, cruise: 190, foe: 'mig15', escort: 'hawk', sideY: [-5, 16], cam: { h: 12, d: 62, eye: [0, 1.7, -10.7] },
+    hp: 320, hitRadius: 15, cruise: 190, foe: 'mig15', escort: 'hawk', armour: 0.25, sideY: [-5, 16], cam: { h: 12, d: 62, eye: [0, 1.7, -10.7] },
   },
   b52: {
     name: 'B-52', full: 'B-52 Stratofortress', blurb: 'Eight engines and the biggest bomb load. Ponderous: plan every turn. A tail gun shoots at whatever follows you.',
@@ -1040,7 +1040,7 @@ const PLANES = {
     turret: { range: 1000, rof: 8, speed: 850, dmg: 4 },
     gear: { main: [3.0, -3.4, 4], nose: [0, -3.4, -13], belly: -2.1, tipY: 0.5, maxSink: 6, area: 8, fold: { main: 'fwd', nose: 'fwd' }, top: -1.4, wheel: 1.6 },
     stores: { type: 'bomb', n: 30, at: [] }, flares: 60,
-    hp: 450, hitRadius: 22, cruise: 180, foe: 'mig15', escort: 'f16', sideY: [-5, 18], cam: { h: 16, d: 95, eye: [0, 1.6, -21.2] },
+    hp: 450, hitRadius: 22, cruise: 180, foe: 'mig15', escort: 'f16', armour: 0.4, sideY: [-5, 18], cam: { h: 16, d: 95, eye: [0, 1.6, -21.2] },
   },
 };
 const AFT_AREA = 0.045, SURF_CD0 = 0.008, STALL_WIDTH = 0.16, SOUND0 = 340.3;
@@ -1616,7 +1616,7 @@ function spawnEscorts(back) {
   player.fwd(_a); _a.y = 0; _a.normalize(); _b.set(-_a.z, 0, _a.x);
   for (const side of [-1, 1]) {
     if (friends.some((f) => f.alive && f.slot && f.slot[0] * side > 0)) continue;
-    const f = new Aircraft(spec, false, true); f.slot = [side * 90, 25, 70]; f.escort = true;
+    const f = new Aircraft(spec, false, true); f.slot = [side * 90, 25, 70]; f.escort = true; f.ghost = true;   // never a collision with the bomber: joining up, they flew into it
     f.pos.copy(player.pos).addScaledVector(_a, -back).addScaledVector(_b, side * 90);
     f.pos.y = Math.max(player.pos.y + 120, groundAt(f.pos.x, f.pos.z) + 300);
     f.quat.setFromRotationMatrix(_m4.lookAt(f.pos, _c.copy(f.pos).add(_a), UP));
@@ -1674,7 +1674,7 @@ const keys = {};
 // way in. A key that has lost its action to another key does nothing.
 const ACTIONS = [['KeyS', 'Pull up'], ['KeyW', 'Push down'], ['KeyA', 'Roll left'], ['KeyD', 'Roll right'], ['KeyQ', 'Rudder left'], ['KeyE', 'Rudder right'],
   ['ShiftLeft', 'Throttle up'], ['KeyR', 'Afterburner (hold)'], ['KeyZ', 'Throttle down'], ['KeyB', 'Airbrake and wheel brakes (hold)'], ['KeyG', 'Landing gear and flaps'], ['KeyV', 'Aircraft mode (Tomcat wings, Harrier nozzles)'],
-  ['Space', 'Guns'], ['KeyF', 'Missile or bomb'], ['KeyX', 'Flares'], ['KeyC', 'Camera: chase / locked / cockpit'], ['KeyT', 'Feel settings (live sliders)'],
+  ['Space', 'Guns'], ['KeyF', 'Missile or bomb'], ['KeyX', 'Flares'], ['KeyC', 'Camera: chase / locked / cockpit'], ['KeyL', 'Look behind (hold)'], ['KeyK', 'Look straight down (hold)'], ['KeyT', 'Feel settings (live sliders)'],
   ['KeyP', 'Pause'], ['KeyM', 'Mute'], ['KeyN', 'Back to this menu']];
 const bind = {}; let keyFrom = {}, keyWait = null;
 const keyName = (c) => c.replace(/^Key|^Digit/, '').replace(/^Arrow(.*)$/, '$1 arrow').replace(/^(Shift|Control|Alt|Meta)(Left|Right)$/, '$2 $1').replace(/^Numpad/, 'Num ');
@@ -2825,7 +2825,7 @@ function updateBullets(dt, all) {
           dead = true;
           for (let k = 0; k < 6; k++) puff(ac.pos, _pv.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(40).add(ac.vel), 0.4, 2, 6, 1, 0.8, 0.3, 1);
           if (ac.alive) {
-            ac.hp -= b.dmg;
+            ac.hp -= b.dmg * (ac.spec.armour || 1);   // a bomber soaks up gunfire: one MiG pass used to finish a Vulcan
             if (ac.isPlayer) { game.hitFlash = 1; game.shake = 0.6; sound.burst(250, 0.2, 0.7, 'lowpass'); }
             else sound.burst(1800, 0.08, 0.3);
             if (ac.hp <= 0) kill(ac);
@@ -2887,7 +2887,7 @@ function simulate(dt) {
   else if (game.state === 'play') {
     const agl = player.pos.y - groundAt(player.pos.x, player.pos.z);
     if (player.spec.stores.type === 'bomb' && !game.tgt && game.airborne) { placeTarget(); say('Target marked: bomb the depot', 4); }
-    if (player.spec.escort && game.airborne && !game.escorted) { game.escorted = true; spawnEscorts(500); say('Two escorts joining. Bandits cannot find you above 20,000 ft', 6); }
+    if (player.spec.escort && game.airborne && !game.escorted) { game.escorted = true; if (game.wave === 0) game.waveT = Math.max(game.waveT, 30); spawnEscorts(500); say('Two escorts joining. Bandits cannot find you above 20,000 ft', 6); }
     const hid = player.spec.escort && player.alive && player.pos.y > HIDE_ALT;
     if (hid !== !!game.hidden) { game.hidden = hid; say(hid ? 'Above 20,000 ft: the bandits have lost you' : 'Below 20,000 ft: they can see you again', 4); }
     if (!game.airborne && agl > 100) { game.airborne = true; game.needsService = true; game.waveT = Math.max(game.waveT, 4); }
@@ -2913,6 +2913,7 @@ function simulate(dt) {
 // ───────────────────────── camera / render sync ─────────────────────────
 function buffetOf(ac) { return ac.alive ? smoothstep(ac.spec.alphaStall - 0.03, ac.spec.alphaStall + 0.06, Math.abs(ac.alpha)) * smoothstep(30, 70, ac.speed) : 0; }
 
+const _q1 = new THREE.Quaternion();
 function updateCamera(dt) {
   for (const ac of [player, ...enemies, ...friends]) {
     ac.mesh.position.copy(ac.pos); ac.mesh.quaternion.copy(ac.quat);
@@ -2947,8 +2948,24 @@ function updateCamera(dt) {
   const rush = player.alive && !player.onGround ? smoothstep(0.4, 1, speedRatio) * smoothstep(150, 20, lowAgl) : 0;   // fast and low
   const shake = game.shake * 0.5 + buffetOf(player) * 0.35 + smoothstep(5, 9, Math.abs(player.g)) * 0.1 + rush * 0.12;
   for (const ac of [player, ...enemies, ...friends]) updateShadow(ac);
-  player.mesh.visible = !player.gone && !game.cockpit;
-  if (game.cockpit && !player.gone) {
+  const look = player.gone ? 0 : keys.KeyL ? 1 : keys.KeyK ? 2 : 0;
+  player.mesh.visible = !player.gone && (!game.cockpit || look > 0);
+  if (look) {
+    // Held views. Behind: from ahead of the nose looking back along the aircraft. Down: from above it looking at the
+    // ground with the nose at the top of the screen; bombs keep the aircraft's speed, so they burst right underneath.
+    camQ.copy(player.quat); camQ1.copy(camQ); camVel.copy(player.vel);
+    const cd = player.spec.cam.d * TUNE.camDist;
+    if (look === 1) {
+      camera.quaternion.copy(player.quat).multiply(_q1.setFromAxisAngle(UP, Math.PI));
+      camera.position.set(0, player.spec.cam.h * TUNE.camDist, -cd).applyQuaternion(player.quat).add(player.pos);
+    } else {
+      player.fwd(_a); _a.y = 0; if (_a.lengthSq() < 0.01) player.up(_a).multiplyScalar(-1), _a.y = 0;
+      camera.position.copy(player.pos); camera.position.y += cd * 1.3;
+      camera.quaternion.setFromRotationMatrix(_m4.lookAt(camera.position, player.pos, _a.normalize()));
+    }
+    const floor = groundAt(camera.position.x, camera.position.z) + 3;
+    if (camera.position.y < floor) camera.position.y = floor;
+  } else if (game.cockpit && !player.gone) {
     camera.quaternion.copy(player.quat);
     camera.position.fromArray(player.spec.cam.eye).applyQuaternion(player.quat).add(player.pos);
   } else if (game.camLock && !player.gone) {
@@ -2983,7 +3000,7 @@ function updateCamera(dt) {
     camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake;
     camera.rotateZ((Math.random() - 0.5) * shake * 0.02); camera.rotateX((Math.random() - 0.5) * shake * 0.012);
   }
-  const fov = TUNE.fov + 20 * smoothstep(0.35, 1, speedRatio) + 6 * rush;
+  const fov = look === 2 ? 55 : TUNE.fov + 20 * smoothstep(0.35, 1, speedRatio) + 6 * rush;
   if (Math.abs(fov - camera.fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
   camera.updateMatrixWorld();
   partMat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
