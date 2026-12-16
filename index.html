@@ -40,7 +40,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · settings</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · F-16 turns tighter</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -705,15 +705,15 @@ function makeModel(spec, enemy) {
 // Body axes: forward −Z, right +X, up +Y. So +ω.x pitches up, +ω.y yaws left, +ω.z rolls left.
 const PLANES = {
   f16: {
-    name: 'F-16C', full: 'F-16C Fighting Falcon', blurb: 'Light, fast, 9 g. Afterburner. Runs out of gun in five seconds.',
+    name: 'F-16C', full: 'F-16C Fighting Falcon', blurb: 'Light, fast, turns hardest. Afterburner. Runs out of gun in five seconds.',
     colors: [0x8c98a8, 0x6f7f95],
     mass: 10500, I: [85000, 96000, 14500], span: 9.45, length: 15,
     wing: { S: 27.87, AR: 3.2, e: 0.85, stall: 0.44, inc: 0, z: 0.15 }, dihedral: 0,
     tail: { S: 5.9, cla: 3.0, arm: 4.6 }, fin: { S: 5.1, cla: 2.8, arm: 4.4, h: 1.4 },
     thrust: { mil: 76300, ab: 131000, lapse: 0.25, spool: 0.35 },
     topSpeed: { mil: 323, ab: 408 },
-    limits: { g: 9, pitchRate: 0.53, rollRate: 4.2, rollVref: 150 },
-    sideArea: 2, vertArea: 2, brakeArea: 1.6,
+    limits: { g: 10.5, pitchRate: 0.53, rollRate: 4.2, rollVref: 150 },
+    sideArea: 2, vertArea: 2, brakeArea: 1.6, grip: 2.0, bleed: { area: 14, from: 215, full: 290 },
     gun: { name: 'M61 20 mm', rounds: 511, rof: 100, speed: 1050, dmg: 12, spread: 0.005 },
     gear: { main: [1.2, -1.9, 0.8], nose: [0, -1.9, -3.6], belly: -1.0, tipY: 0, maxSink: 7.5, area: 1.0, fold: { main: 'fwd', nose: 'aft' } },
     stores: { type: 'ir', n: 4, at: [[4.77, 0.2, 2.3], [-4.77, 0.2, 2.3], [3.2, -0.25, 2.3], [-3.2, -0.25, 2.3]] }, flares: 30,
@@ -1001,7 +1001,7 @@ class Aircraft {
       _vb.x -= amp * (Math.sin(t * 1.7 + 2.2) * 0.5 + Math.sin(t * 4.1 + 0.9) * 0.4);
       gustRoll = amp * 0.06 * (Math.sin(t * 1.3 + 4.0) + Math.sin(t * 3.7 + 2.9) * 0.7 + Math.sin(t * 8.3) * 0.4);
     }
-    gripNow = GRIP * TUNE.grip * (1 - this.gear);   // none with the gear down: in the flare it only made the aircraft float
+    gripNow = GRIP * TUNE.grip * (sp.grip || 1) * (1 - this.gear);   // none with the gear down: in the flare it only made the aircraft float
     _F.set(0, 0, 0); _T.set(0, 0, 0);
     for (const sf of sp.surfaces) {
       _vl.crossVectors(w, sf.r).add(_vb);
@@ -1036,7 +1036,10 @@ class Aircraft {
     const aX = Math.max(0, Math.abs(this.alpha) - 0.1);
     // Closing the throttle also adds drag (an idling engine or a windmilling propeller), so cutting power slows you down.
     const idle = (1 - Math.min(this.thr, 1)) ** 2 * (sp.thrust.power ? 1.6 : 0.8);
-    _F.z -= k * _vb.z * (sp.bodyCdA * (1 + sp.waveK * smoothstep(0.9, 1.1, mach) + idle) + sp.wing.S * 0.7 * aX * aX + sp.brakeArea * c.brake + sp.gear.area * 1.6 * this.gear + (this.alive ? 0 : 1));
+    // A fast jet pulled hard scrubs its speed off quickly, down toward the speed where it turns tightest; below that the
+    // turn costs no more than before. Without it a turn begun fast stays kilometres wide (the owner's complaint about the F-16).
+    const bl = sp.bleed, scrub = bl ? bl.area * smoothstep(bl.from, bl.full, V) * clamp(this.g / lim.g, 0, 1) ** 2 : 0;
+    _F.z -= k * _vb.z * (sp.bodyCdA * (1 + sp.waveK * smoothstep(0.9, 1.1, mach) + idle) + sp.wing.S * 0.7 * aX * aX + scrub + sp.brakeArea * c.brake + sp.gear.area * 1.6 * this.gear + (this.alive ? 0 : 1));
     // Ground cushion: with the gear down, the last few metres of a descent are slowed, a much stronger version
     // of real ground effect. A steady approach then touches down inside the gear's limit without a perfect flare.
     if (this.gear > 0.99 && this.alive && this.vel.y < -1.5) {
