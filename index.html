@@ -40,7 +40,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · Tomcat</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · burner button</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -54,8 +54,8 @@
   <div id="settings" style="display:none">
     <p style="color:#7dff9a">Click a key to change it, then press the new one. Esc cancels. Saved in this browser.</p>
     <table id="keyRows"></table>
-    <p><button id="keyReset">Reset keys</button> &nbsp;Arrow keys also fly, 1 to 0 set the throttle, Enter restarts.</p>
-    <p>Gamepad: left stick flies, right stick X is rudder, RT fires, X missile, LT flares, RB/LB throttle.</p>
+    <p><button id="keyReset">Reset keys</button> &nbsp;Arrow keys also fly, 1 to 0 set the throttle (0 is full), Enter restarts.</p>
+    <p>Gamepad: left stick flies, right stick X is rudder, RT fires, X missile, LT flares, RB/LB throttle, left stick click afterburner.</p>
   </div>
 </div></div>
 
@@ -888,7 +888,7 @@ class Aircraft {
   constructor(spec, isPlayer, friendly = false) {
     this.isPlayer = isPlayer; this.friendly = friendly;
     this.pos = new V3(); this.vel = new V3(); this.quat = new THREE.Quaternion(); this.angVel = new V3();
-    this.ctrl = { pitch: 0, roll: 0, yaw: 0, throttle: 0.8, brake: 0, fire: false, missile: false, flare: false };
+    this.ctrl = { pitch: 0, roll: 0, yaw: 0, throttle: 0.8, brake: 0, fire: false, burner: false, missile: false, flare: false };
     this.stick = { pitch: 0, roll: 0, yaw: 0 }; this.yawSlow = 0; this.acc = new V3();
     this.setSpec(spec);
   }
@@ -955,7 +955,9 @@ class Aircraft {
     s.pitch = approach(s.pitch, c.pitch, (Math.abs(c.pitch) < Math.abs(s.pitch) && s.pitch > 0 ? 4.5 / (1 + 0.8 * TUNE.carry) : 4.25) * TUNE.pitchSnap * dt);
     s.roll = approach(s.roll, c.roll, (Math.abs(c.roll) < Math.abs(s.roll) ? 14 : 9) * TUNE.rollSnap * dt);
     s.yaw = approach(s.yaw, c.yaw, 5 * dt);
-    this.thr = approach(this.thr, this.alive ? c.throttle : 0, sp.thrust.spool * dt);
+    // The afterburner is a held button, not the top of the throttle: it lights fast and dies fast so it reads as a kick you choose.
+    const burn = c.burner && sp.thrust.ab > 0 && this.alive;
+    this.thr = approach(this.thr, !this.alive ? 0 : burn ? sp.maxThrottle : c.throttle, (burn || this.thr > 1 ? 0.9 : sp.thrust.spool) * dt);
     this.gear = approach(this.gear, this.gearDown ? 1 : 0, dt / 2.5);
     const sw = this.spec.sweep; if (sw) this.sweep = approach(this.sweep, this.sweepWant, dt / sw.time);   // flaps travel with the gear
     if (this.rail && this.alive) return this.rail(this, dt);   // scripted flight path: see ridePath
@@ -1053,7 +1055,7 @@ class Aircraft {
     const idle = (1 - Math.min(this.thr, 1)) ** 2 * (sp.thrust.power ? 1.6 : 0.8);
     // A fast jet pulled hard scrubs its speed off quickly, down toward the speed where it turns tightest; below that the
     // turn costs no more than before. Without it a turn begun fast stays kilometres wide (the owner's complaint about the F-16).
-    const bl = sp.bleed, scrub = bl ? bl.area * (bl.spread ? 1 - this.sweep : 1) * smoothstep(bl.from, bl.full, V) * clamp(this.g / lim.g, 0, 1) ** 2 : 0;   // `spread`: only with swing wings out
+    const bl = sp.bleed, scrub = bl ? bl.area * (bl.spread ? 1 - this.sweep : 1) * smoothstep(bl.from, bl.full, V) * clamp((this.g - 2) / (lim.g - 2), 0, 1) ** 2 : 0;   // `spread`: only with swing wings out
     _F.z -= k * _vb.z * (sp.bodyCdA * (1 + sp.waveK * smoothstep(0.9, 1.1, mach) + idle + (sw ? (sw.drag - 1) * (1 - this.sweep) : 0)) + sp.wing.S * 0.7 * aX * aX + scrub + sp.brakeArea * c.brake + sp.gear.area * 1.6 * this.gear + (this.alive ? 0 : 1));
     // Ground cushion: with the gear down, the last few metres of a descent are slowed, a much stronger version
     // of real ground effect. A steady approach then touches down inside the gear's limit without a perfect flare.
@@ -1066,7 +1068,8 @@ class Aircraft {
     this.g = _F.y / (sp.mass * GRAV);
     if (this.alive) {
       const dry = (0.05 + 0.95 * Math.min(this.thr, 1)) * sp.thrustAt(V, mach, false);
-      const burner = this.thr > 1 ? (sp.thrustAt(V, mach, true) - sp.thrustAt(V, mach, false)) * clamp((this.thr - 1) / 0.3, 0, 1) : 0;
+      // Extra shove well below top speed, fading to nothing at it, so the burner hits hard without raising the top speed.
+      const burner = this.thr > 1 ? (sp.thrustAt(V, mach, true) - sp.thrustAt(V, mach, false)) * clamp((this.thr - 1) / 0.3, 0, 1) * (1 + AB_KICK * clamp(1 - V / sp.topSpeed.ab, 0, 1)) : 0;
       _F.z -= (dry + burner) * Math.pow(rho / 1.225, 0.7) * (this.hp < sp.hp * 0.4 ? 0.6 : 1);
     }
 
@@ -1335,7 +1338,7 @@ const keys = {};
 // Key remapping. The game itself only ever sees the original key of each action; a pressed key is translated to that on the
 // way in. A key that has lost its action to another key does nothing.
 const ACTIONS = [['KeyS', 'Pull up'], ['KeyW', 'Push down'], ['KeyA', 'Roll left'], ['KeyD', 'Roll right'], ['KeyQ', 'Rudder left'], ['KeyE', 'Rudder right'],
-  ['ShiftLeft', 'Throttle up, afterburner past 100%'], ['KeyZ', 'Throttle down'], ['KeyB', 'Airbrake and wheel brakes (hold)'], ['KeyG', 'Landing gear and flaps'], ['KeyV', 'Aircraft mode (Tomcat: swing the wings)'],
+  ['ShiftLeft', 'Throttle up'], ['KeyR', 'Afterburner (hold)'], ['KeyZ', 'Throttle down'], ['KeyB', 'Airbrake and wheel brakes (hold)'], ['KeyG', 'Landing gear and flaps'], ['KeyV', 'Aircraft mode (Tomcat: swing the wings)'],
   ['Space', 'Guns'], ['KeyF', 'Missile (jets only)'], ['KeyX', 'Flares'], ['KeyC', 'Camera: chase / locked / cockpit'], ['KeyT', 'Feel settings (live sliders)'],
   ['KeyP', 'Pause'], ['KeyM', 'Mute'], ['KeyN', 'Back to this menu']];
 const bind = {}; let keyFrom = {}, keyWait = null;
@@ -2017,6 +2020,7 @@ function readInput(dt) {
   if (keys.KeyQ) yaw -= 1;
   if (keys.ShiftLeft || keys.ShiftRight || keys.Equal) thr += 1;
   if (keys.KeyZ || keys.Minus) thr -= 1;
+  let burner = !!keys.KeyR;
   const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(Boolean) : null;
   if (gp) {
     const dz = (v) => (Math.abs(v) < 0.12 ? 0 : (v - Math.sign(v) * 0.12) / 0.88);
@@ -2024,6 +2028,7 @@ function readInput(dt) {
     if (gp.buttons[7]?.value > 0.3 || gp.buttons[0]?.pressed) fire = true;
     if (gp.buttons[5]?.pressed) thr += 1;
     if (gp.buttons[4]?.pressed) thr -= 1;
+    if (gp.buttons[10]?.pressed) burner = true;
     if (gp.buttons[1]?.pressed) brake = 1;
     if (gp.buttons[2]?.pressed) missile = true;
     if (gp.buttons[6]?.value > 0.3) flare = true;
@@ -2032,7 +2037,7 @@ function readInput(dt) {
   }
   c.pitch = clamp(pitch, -1, 1); c.roll = clamp(roll, -1, 1); c.yaw = clamp(yaw, -1, 1);
   if (brake && player.onGround) thr = -3;   // wheel brakes pull the throttle to idle
-  c.throttle = clamp(c.throttle + thr * 0.6 * dt, 0, player.spec.maxThrottle); c.brake = brake; c.fire = fire; c.missile = missile; c.flare = flare;
+  c.throttle = clamp(c.throttle + thr * 0.6 * dt, 0, 1); c.burner = burner && !(brake && player.onGround); c.brake = brake; c.fire = fire; c.missile = missile; c.flare = flare;
 }
 
 // ───────────────────────── enemy AI ─────────────────────────
@@ -2250,6 +2255,7 @@ const STEP = 1 / 120;
 
 // Gun help for the player: when the nose is close to the right lead on an enemy, the rounds are bent most of the way
 // onto it. Getting into position is still the player's job; the last couple of degrees are forgiven.
+let AB_KICK = 1.4;
 let GUN_ASSIST = 0.05, GUN_PULL = 0.55, GUN_BOOST = 1.3, GUN_RING = 0.035;
 const _ga = new V3();
 // How far off the lead point the nose may be and still hit: what is left of the error after the help has to fit
@@ -2699,7 +2705,7 @@ function drawHUD() {
 
     const bx = 24, by = HH - 30;
     text('THR', bx, by - 62, 12); hud.strokeRect(bx + 40, by - 73, 140, 12); hud.fillRect(bx + 40, by - 73, 140 * Math.min(1, p.ctrl.throttle), 12);
-    if (p.ctrl.throttle > 1.01) text('AB ' + Math.round((p.ctrl.throttle - 1) / 0.003) + '%', bx + 190, by - 62, 12, 'left', '#ffb060');
+    if (p.thr > 1.01) text('AFTERBURNER', bx + 190, by - 62, 12, 'left', '#ffb060');
     if (p.ctrl.brake) text('BRAKE', bx + 190, by - 40, 12, 'left', '#ffe27a');
     const hf = Math.max(0, p.hp) / p.spec.hp, hc = hf > 0.55 ? HUDC : hf > 0.25 ? '#ffe27a' : '#ff6a5a';
     text('HULL', bx, by - 40, 12); hud.strokeRect(bx + 40, by - 51, 140, 12); hud.fillStyle = hc; hud.fillRect(bx + 40, by - 51, 140 * hf, 12);
