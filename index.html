@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · bomber pull-out fix</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · bomber escorts</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1023,7 +1023,7 @@ const PLANES = {
     gun: { name: 'none', rounds: 0, rof: 1, speed: 800, dmg: 0, spread: 0 },
     gear: { main: [4.7, -3.6, 1.5], nose: [0, -3.6, -9.5], belly: -1.7, tipY: -0.5, maxSink: 6, area: 6, fold: { main: 'fwd', nose: 'fwd' }, top: -1.0, wheel: 1.8 },
     stores: { type: 'bomb', n: 14, at: [] }, flares: 40,
-    hp: 320, hitRadius: 15, cruise: 190, foe: 'mig15', sideY: [-5, 16], cam: { h: 12, d: 62, eye: [0, 1.7, -10.7] },
+    hp: 320, hitRadius: 15, cruise: 190, foe: 'mig15', escort: 'hawk', sideY: [-5, 16], cam: { h: 12, d: 62, eye: [0, 1.7, -10.7] },
   },
   b52: {
     name: 'B-52', full: 'B-52 Stratofortress', blurb: 'Eight engines and the biggest bomb load. Ponderous: plan every turn. A tail gun shoots at whatever follows you.',
@@ -1040,7 +1040,7 @@ const PLANES = {
     turret: { range: 1000, rof: 8, speed: 850, dmg: 4 },
     gear: { main: [3.0, -3.4, 4], nose: [0, -3.4, -13], belly: -2.1, tipY: 0.5, maxSink: 6, area: 8, fold: { main: 'fwd', nose: 'fwd' }, top: -1.4, wheel: 1.6 },
     stores: { type: 'bomb', n: 30, at: [] }, flares: 60,
-    hp: 450, hitRadius: 22, cruise: 180, foe: 'mig15', sideY: [-5, 18], cam: { h: 16, d: 95, eye: [0, 1.6, -21.2] },
+    hp: 450, hitRadius: 22, cruise: 180, foe: 'mig15', escort: 'f16', sideY: [-5, 18], cam: { h: 16, d: 95, eye: [0, 1.6, -21.2] },
   },
 };
 const AFT_AREA = 0.045, SURF_CD0 = 0.008, STALL_WIDTH = 0.16, SOUND0 = 340.3;
@@ -1570,7 +1570,7 @@ function resetGame(startMode = game.startMode) {
   for (const m of missiles) if (m.mesh) { scene.remove(m.mesh); mslPool.push(m.mesh); }
   missiles.length = 0;
   for (const b of bombs) scene.remove(b.mesh);
-  bombs.length = 0; clearTarget(); game.hits = 0;
+  bombs.length = 0; clearTarget(); game.hits = 0; game.escorted = false; game.hidden = false;
   player.reset();
   player.quat.identity();
   if (startMode === 'runway') {
@@ -1590,6 +1590,42 @@ function resetGame(startMode = game.startMode) {
 // nerve: the share of damage a pilot takes before he panics. boomer: slashes through and extends instead of turning.
 const newAI = (skill, i = 0) => ({ skill, nerve: 0.3 + Math.random() * 0.45, boomer: Math.random() < 0.4, side: i % 2 ? 1 : -1,
   state: 'attack', stateT: 0, threatT: 0, freezeT: 0, flipT: 0, seenT: 0, lockT: 0, panicked: false, jink: new V3(), jinkT: 0, noise: new V3(), burst: 0 });
+// Bombers cannot fight, so two fighters fly with them. Each picks a bandit near the bomber and fights it with the
+// enemy's own AI; with nothing to shoot they sit off the bomber's wings.
+const HIDE_ALT = 6096;   // 20,000 ft: above this the bandits cannot find a bomber
+function escortFly(f, dt) {
+  const ai = f.ai, t = ai.target;
+  // Give up on a bandit who has been driven off or dragged the fight away: the job is the bomber, not the kill.
+  const far = t && t.pos.distanceToSquared(player.pos), running = t && (t.ai.state === 'valley' || t.ai.state === 'flee');
+  if (!t || !t.alive || far > 4500 ** 2 || (running && far > 2200 ** 2) || (ai.pickT -= dt) <= 0) {
+    ai.target = null; ai.pickT = 3; let best = 1e18;
+    for (const e of enemies) {
+      if (!e.alive) continue;
+      const d = e.pos.distanceTo(player.pos); if (d > 5000) continue;
+      // Whoever is after the bomber itself comes first, then whoever is nearest it; the two escorts split up if they can.
+      const score = d + (e.ai.target && e.ai.target.alive ? 2500 : 0) + (friends.some((o) => o !== f && o.alive && o.ai && o.ai.target === e) ? 1500 : 0) - (e === t ? 600 : 0);
+      if (score < best) { best = score; ai.target = e; }
+    }
+    if (ai.target && ai.target !== t) { ai.state = 'attack'; ai.stateT = 0; }
+  }
+  if (ai.target) aiUpdate(f, dt);
+  else { formFly(f, player, f.slot); f.ctrl.fire = false; }
+}
+function spawnEscorts(back) {
+  const spec = PLANES[player.spec.escort]; let n = 0;
+  player.fwd(_a); _a.y = 0; _a.normalize(); _b.set(-_a.z, 0, _a.x);
+  for (const side of [-1, 1]) {
+    if (friends.some((f) => f.alive && f.slot && f.slot[0] * side > 0)) continue;
+    const f = new Aircraft(spec, false, true); f.slot = [side * 90, 25, 70]; f.escort = true;
+    f.pos.copy(player.pos).addScaledVector(_a, -back).addScaledVector(_b, side * 90);
+    f.pos.y = Math.max(player.pos.y + 120, groundAt(f.pos.x, f.pos.z) + 300);
+    f.quat.setFromRotationMatrix(_m4.lookAt(f.pos, _c.copy(f.pos).add(_a), UP));
+    f.vel.copy(_a).multiplyScalar(Math.max(player.speed + 30, spec.cruise)); f.ctrl.throttle = 0.9; f.gear = 0; f.gearDown = false;
+    f.ai = newAI(0.9); f.ai.nerve = 0.75; f.ai.pickT = 0; f.auto = escortFly;
+    friends.push(f); n++;
+  }
+  return n;
+}
 function spawnWave() {
   game.wave++;
   const n = Math.min(game.wave, 3);
@@ -1603,6 +1639,9 @@ function spawnWave() {
     e.fwd(e.vel).multiplyScalar(e.spec.cruise);
     e.ctrl.throttle = e.spec.maxThrottle;
     e.ai = newAI(Math.min(0.9, 0.5 + game.wave * 0.08 + Math.random() * 0.1), i);
+    // With escorts about, only the first bandit goes straight for the bomber; the rest have a fighter to get past first.
+    const esc = friends.filter((f) => f.escort && f.alive);
+    if (i > 0 && esc.length) e.ai.target = esc[(i - 1) % esc.length];
     enemies.push(e);
   }
   say(n === 1 ? `Wave ${game.wave}: one bandit, 12 o'clock` : `Wave ${game.wave}: ${n} bandits`, 3.5);
@@ -2406,7 +2445,7 @@ function formFly(ac, lead, off) {
   cruiseFly(ac, dir, lead.speed + clamp(along * 0.15, -30, 40), 120, 0.8);
 }
 function aiUpdate(e, dt) {
-  const c = e.ctrl, ai = e.ai, p = ai.target && ai.target.alive ? ai.target : player;
+  const c = e.ctrl, ai = e.ai, p = ai.target && ai.target.alive ? ai.target : player, talk = e.friendly ? () => {} : chatter;
   if (e.spec.sweep) e.sweepWant = e.speed > 205 ? 1 : e.speed < 170 ? 0 : e.sweepWant;   // wings back when fast, out when slow
   if (ai.drone) return;   // test hook: leave the controls alone
   // A wingman holds station on his leader until the fight is close, and rejoins when it opens out again.
@@ -2414,13 +2453,15 @@ function aiUpdate(e, dt) {
   const fwd = e.fwd(_a), toP = _b.copy(p.pos).sub(e.pos), dist = toP.length();
   toP.multiplyScalar(1 / Math.max(dist, 1));
   const dir = _c;
+  // A bomber above the height bandits can find it at is only still seen by one already close behind.
+  const seen = p.alive && !(p === player && game.hidden && dist > 900);
   let attacking = false;
   c.throttle = e.spec.maxThrottle; c.brake = 0; c.missile = false; c.flare = false;
 
   // Damage beyond a pilot's nerve makes him panic for the rest of the fight: he runs, shoots wildly from too far
   // out, flies lower than is safe and sometimes just freezes.
   const panic = 1 - e.hp / e.spec.hp > ai.nerve;
-  if (panic && !ai.panicked) { ai.panicked = true; ai.state = 'flee'; ai.stateT = 7 + Math.random() * 6; chatter('Bandit is hit and running'); }
+  if (panic && !ai.panicked) { ai.panicked = true; ai.state = 'flee'; ai.stateT = 7 + Math.random() * 6; talk('Bandit is hit and running'); }
   const pf = p.fwd(_d), pNose = pf.dot(toP);   // −1 when the player's nose is right on this aircraft
   const threatened = p.alive && dist < 1300 && pNose < -0.93 && fwd.dot(toP) < 0.3;
   ai.threatT = threatened ? ai.threatT + dt : Math.max(0, ai.threatT - dt * 0.5);
@@ -2439,14 +2480,14 @@ function aiUpdate(e, dt) {
       // Display-team tricks for pilots who have them: a corkscrew that is hard to track, or rolling over and pulling through.
       if (ai.tricks && !panic && r < 0.4) { ai.state = 'barrel'; ai.stateT = 3.5 + Math.random() * 2; }
       else if (ai.tricks && !panic && r < 0.6 && high) { ai.state = 'split'; ai.stateT = 2.6; }
-      else if (panic || r < 0.45) { ai.state = 'valley'; ai.stateT = 10 + Math.random() * 6; chatter('Bandit diving for the valley'); }
+      else if (panic || r < 0.45) { ai.state = 'valley'; ai.stateT = 10 + Math.random() * 6; talk('Bandit diving for the valley'); }
       else if (r < 0.65 && e.speed > p.speed + 15) { ai.state = 'zoom'; ai.stateT = 4; }
       else { ai.state = 'break'; ai.stateT = 5 + Math.random() * 3; ai.side = Math.random() < 0.5 ? -1 : 1; ai.flipT = 2 + Math.random() * 1.5; }
     }
     if (panic && ai.freezeT < -4 && Math.random() < dt * 0.25) ai.freezeT = 1 + Math.random() * 1.5;
   } else if (ai.stateT <= 0) {
     // Turning has not shaken him off, so try something else: reverse once more, or give up and run for the hills.
-    if (ai.state === 'break' && threatened) { if (Math.random() < 0.5) { ai.side = -ai.side; ai.stateT = 3; } else { ai.state = 'valley'; ai.stateT = 10 + Math.random() * 6; chatter('Bandit diving for the valley'); } }
+    if (ai.state === 'break' && threatened) { if (Math.random() < 0.5) { ai.side = -ai.side; ai.stateT = 3; } else { ai.state = 'valley'; ai.stateT = 10 + Math.random() * 6; talk('Bandit diving for the valley'); } }
     else ai.state = 'attack';
   }
   // A missile on the way: stop hunting and break, come out of afterburner so the flares look hotter than the
@@ -2466,7 +2507,7 @@ function aiUpdate(e, dt) {
 
   if (clearance < floor) {
     dir.set(e.vel.x, 0, e.vel.z).normalize(); dir.y = clearance < floor * 0.45 ? 2 : 0.9;
-  } else if (!p.alive) {
+  } else if (!seen) {
     dir.set(fwd.x, 0, fwd.z).normalize().addScaledVector(_d.set(-fwd.z, 0, fwd.x), 0.3);
   } else if (e.speed < e.spec.vStall * 1.5) {
     dir.set(e.vel.x, 0, e.vel.z).normalize(); dir.y = -0.25;
@@ -2509,7 +2550,7 @@ function aiUpdate(e, dt) {
     dir.normalize().add(ai.noise);
     const closing = _d.copy(e.vel).sub(p.vel).dot(toP);
     if (dist < 450 && closing > 25) { c.throttle = 0.3; c.brake = 1; }
-    if (dist < 900 && pNose > 0.5 && fwd.dot(toP) > 0.95) chatter('Bandit on your six!');
+    if (dist < 900 && pNose > 0.5 && fwd.dot(toP) > 0.95) talk('Bandit on your six!');
     // Missile shot: hold the nose on the player for a while inside missile range. Panic fires early and off-target.
     if (e.msl > 0 && e.mslCd <= 0 && dist > 700 && dist < 3200 && fwd.dot(toP) > (panic ? 0.9 : 0.975)) {
       ai.lockT += dt;
@@ -2586,7 +2627,7 @@ function fireGuns(ac, dt) {
     ac.fwd(_a);
     if (ac.isPlayer) gunAssist(ac, _a);
     const v = new V3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(gun.spread).add(_a).multiplyScalar(gun.speed).add(ac.vel);
-    bullets.push({ p: ac.pos.clone().addScaledVector(_a, ac.spec.length / 2 + 1), v, life: 2.2, owner: ac, dmg: gun.dmg * (ac.isPlayer ? GUN_BOOST : 0.35) });
+    bullets.push({ p: ac.pos.clone().addScaledVector(_a, ac.spec.length / 2 + 1), v, life: 2.2, owner: ac, dmg: gun.dmg * (ac.isPlayer ? GUN_BOOST : ac.friendly ? 1 : 0.35) });
     if (ac.isPlayer) { sound.burst(900 + Math.random() * 500, 0.07, 0.35); game.shake = Math.max(game.shake, 0.12); }
     else if (ac.pos.distanceTo(player.pos) < 1500) sound.burst(500, 0.06, 0.12);
   }
@@ -2662,7 +2703,7 @@ function targetHit() {
   const t = game.tgt; game.hits++;
   for (let i = 0; i < 5; i++) explosion(_b.set((Math.random() - 0.5) * 120, 10, (Math.random() - 0.5) * 120).add(t.pos), _a.set(0, 30, 0), 2.5);
   player.msl = Math.min(player.spec.stores.n, player.msl + 4);
-  placeTarget(); say('Target destroyed. Four bombs back, next target marked', 4);
+  placeTarget(); say(player.spec.escort && spawnEscorts(1500) ? 'Target destroyed. Four bombs back, fresh escort joining' : 'Target destroyed. Four bombs back, next target marked', 4);
 }
 function turretFire(ac, dt) {
   const tu = ac.spec.turret; ac.turCd = Math.max(0, (ac.turCd || 0) - dt);
@@ -2776,7 +2817,7 @@ function updateBullets(dt, all) {
     let dead = b.life <= 0;
     if (!dead) {
       for (const ac of all) {
-        if (ac === b.owner || ac.gone) continue;
+        if (ac === b.owner || ac.gone || (b.owner.friendly && (ac.isPlayer || ac.friendly))) continue;   // escorts fire past the bomber they guard
         // Closest approach of the bullet to the aircraft during this frame, in the aircraft's frame.
         _a.copy(b.v).sub(ac.vel); _b.copy(ac.pos).sub(b.p);
         const t = clamp(_b.dot(_a) / _a.lengthSq(), 0, dt);
@@ -2846,13 +2887,17 @@ function simulate(dt) {
   else if (game.state === 'play') {
     const agl = player.pos.y - groundAt(player.pos.x, player.pos.z);
     if (player.spec.stores.type === 'bomb' && !game.tgt && game.airborne) { placeTarget(); say('Target marked: bomb the depot', 4); }
+    if (player.spec.escort && game.airborne && !game.escorted) { game.escorted = true; spawnEscorts(500); say('Two escorts joining. Bandits cannot find you above 20,000 ft', 6); }
+    const hid = player.spec.escort && player.alive && player.pos.y > HIDE_ALT;
+    if (hid !== !!game.hidden) { game.hidden = hid; say(hid ? 'Above 20,000 ft: the bandits have lost you' : 'Below 20,000 ft: they can see you again', 4); }
     if (!game.airborne && agl > 100) { game.airborne = true; game.needsService = true; game.waveT = Math.max(game.waveT, 4); }
     if (game.needsService && player.onGround && player.speed < 1.5 && nearAirfield(player)) {
       game.needsService = false; game.airborne = false;
       player.ammo = player.spec.gun.rounds; player.hp = player.spec.hp; player.msl = player.spec.stores.n; player.flares = player.spec.flares;
+      game.escorted = false;   // lost escorts are replaced on the next take-off
       say('Landed. Rearmed and repaired. Take off when ready', 5);
     }
-    if (game.airborne && enemies.every((e) => !e.alive)) {
+    if (game.airborne && !game.hidden && enemies.every((e) => !e.alive)) {
       if (game.waveT <= 0) {
         game.waveT = 5;
         if (game.wave > 0) { player.ammo = Math.min(player.spec.gun.rounds, player.ammo + player.spec.gun.rounds * 0.5); player.hp = Math.min(player.spec.hp, player.hp + player.spec.hp * 0.3);
@@ -3074,6 +3119,7 @@ function drawHUD() {
     if (p.spec.sweep) text(p.sweep > 0.99 ? 'WINGS BACK' : p.sweep > 0.01 ? 'WINGS ..' : 'WINGS OUT', bx, by - 120, 12, 'left', p.sweep > 0.01 && p.sweep < 0.99 ? '#ffe27a' : HUDC);
     if (p.spec.vtol) text(p.sweep > 0.99 ? 'NOZZLES DOWN' : p.sweep > 0.01 ? 'NOZZLES ..' : 'NOZZLES AFT', bx, by - 120, 12, 'left', p.sweep > 0.01 ? '#ffe27a' : HUDC);
     text(p.spec.gear.fixed ? 'GEAR FIXED' : p.gear > 0.99 ? 'GEAR DN' : p.gear > 0.01 ? 'GEAR ..' : 'GEAR UP', bx, by - 106, 12, 'left', p.gear > 0.99 ? HUDC : p.gear > 0.01 ? '#ffe27a' : '#8fa89a');
+    if (game.hidden) text('UNSEEN', bx, by - 136, 12, 'left', '#6ab8ff');
     // Friendly aircraft: a blue box, so nobody shoots the wrong one.
     for (const f of friends) {
       if (!f.alive || f.noTag) continue;   // a display team flying yards away needs no boxes drawn over it
