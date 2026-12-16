@@ -38,7 +38,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · new island</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · display pace</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1508,7 +1508,7 @@ function makeLine(pts, spec, maxBank = 1.33) {
 }
 // Flies an aircraft along a line in place of the physics (Aircraft.step hands over to ac.rail). It still looks flown:
 // it banks for each bend by what the speed and the tightness of the bend call for, and slows for the bends that would
-// need more than a hard turn. o.pace() is the speed wanted, o.dist where on the line to start, o.onEnd runs at the end,
+// need more than a hard turn. o.pace() is the speed wanted (o.accel and o.brake are how hard it may chase that, in m/s²), o.dist where on the line to start, o.onEnd runs at the end,
 // and o.offset(dist, out) may move it sideways and up from the line (out.side, out.up), which is how weaving is done.
 function rideLine(ac, line, o) {
   const { P, N, ds, L, kap, vLim, maxBank } = line, G = 9.81;
@@ -1517,8 +1517,8 @@ function rideLine(ac, line, o) {
   const T = new V3(), R = new V3(), U = new V3(), base = new V3(), prev = new V3(), q = new THREE.Quaternion(), mat = new THREE.Matrix4(), lastV = ac.vel.clone(), off = { side: 0, up: 0 };
   ac.railDist = o.dist || 0; ac.railLine = line;
   ac.rail = (a, dt) => {
-    const want = Math.min(o.pace(a), lerpAt(vLim, a.railDist));
-    v += clamp(want - v, -5 * dt, 3 * dt); a.railDist += v * dt;
+    const want = o.free ? o.pace(a) : Math.min(o.pace(a), lerpAt(vLim, a.railDist));   // free: the pace may outrun the bends, the bank still stops at maxBank
+    v += clamp(want - v, -(o.brake || 5) * dt, (o.accel || 3) * dt); a.railDist += v * dt;
     if (a.railDist >= L - 2) { a.rail = null; return o.onEnd && o.onEnd(a); }
     const x = a.railDist / ds, i = Math.min(N - 1, x | 0), f = x - i;
     base.lerpVectors(P[i], P[i + 1], f);
@@ -1689,7 +1689,11 @@ const MISSIONS = [
         [0, 70, 1000], [0, 70, -600], [0, 260, -2200], [0, 700, -4000]].map(([x, y, z]) => fieldPt(x, y, z));
       const lead = spawnFriend(PLANES.hawk, pts[0], _m1.set(0, -8, -135));
       m.line = makeLine(pts, PLANES.hawk, 1.0); lead.speed = 135;
-      rideLine(lead, m.line, { pace: () => 135, onEnd: () => { m.done = true; } });
+      // The whole team keeps pace with the player, and hard: the leader takes the player's own speed, faster still if the player has
+      // crept ahead of the slot and slower if he has dropped behind, so staying in place is a matter of steering and not of throttle.
+      m.ahead = 0; m.along = 135;
+      rideLine(lead, m.line, { accel: 22, brake: 22, free: true, onEnd: () => { m.done = true; },
+        pace: () => clamp(m.along + m.ahead * 0.6, Math.abs(m.ahead) > 400 ? 100 : 80, 200) });
       // Arrowhead: leader at the point, two rows swept back from him, and the stem behind him where the player flies.
       m.team = [lead];
       for (const [k, off] of [[13, -1.5, 13], [-13, -1.5, 13], [26, -3, 26], [-26, -3, 26], [39, -4.5, 39], [-39, -4.5, 39]].entries()) {
@@ -1703,6 +1707,7 @@ const MISSIONS = [
       const p = player, lead = m.lead;
       m.spot.set(m.slot[0], m.slot[1], m.slot[2]).applyQuaternion(lead.quat).add(lead.pos);
       const d = p.pos.distanceTo(m.spot), inSlot = d < 28;
+      m.ahead = _m1.copy(p.pos).sub(m.spot).dot(lead.fwd(_m2)); m.along = p.vel.dot(_m2);
       // The first few seconds are for joining up and are not marked.
       if (m.t > 8) { m.allT += dt; if (inSlot) m.inT += dt; }
       m.nav = inSlot ? null : m.spot; m.navLabel = 'SLOT';
@@ -2223,7 +2228,7 @@ function simulate(dt) {
     for (const sx of [-player.spec.span / 2, player.spec.span / 2]) puff(_pp.set(sx, 0, 1).applyQuaternion(player.quat).add(player.pos), _pv.copy(player.vel).multiplyScalar(0.05), 0.5, 1.2, 3, 1, 1, 1, 0.35);
   }
   for (const e of [...enemies, ...friends]) {
-    if (!e.gone && !player.gone && e.pos.distanceToSquared(player.pos) < 100) { destroy(e); destroy(player); }
+    if (!e.gone && !player.gone && e.pos.distanceToSquared(player.pos) < (e.noTag ? 36 : 100)) { destroy(e); destroy(player); }
   }
   updateBullets(dt, all); updateStores(dt, all); updateLock(dt);
 
