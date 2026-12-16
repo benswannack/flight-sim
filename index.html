@@ -19,12 +19,13 @@
   #modes button, #tabs button { flex: 1; padding: 7px 10px; font: inherit; font-size: 13px; color: #8fa89a; background: rgba(0, 0, 0, 0.4); border: 1px solid #3c6b49; cursor: pointer; }
   #modes button.on, #tabs button.on { color: #0b1a10; background: #7dff9a; border-color: #7dff9a; }
   #planes button, #missionList button { flex: 1 1 30%; text-align: left; padding: 12px 14px; font: inherit; font-size: 13px; line-height: 1.5; color: #d8f5dc; background: rgba(0, 0, 0, 0.4); border: 1px solid #5fdc7a; cursor: pointer; }
+  #planes button { flex: 1 1 21%; padding: 9px 11px; font-size: 12px; }   /* ten types: four to a row so the list fits without scrolling */
   #planes button:hover, #missionList button:hover:not(:disabled) { background: rgba(95, 220, 122, 0.18); }
   #missionList button:disabled { opacity: 0.4; cursor: default; }
   #missionList small { float: right; color: #ffe27a; }
   #missionList h3 { margin: 10px 0 0; color: #ffe27a; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; font-weight: normal; }
   #planes b, #missionList b { display: block; color: #7dff9a; font-size: 15px; margin-bottom: 4px; }
-  #start .box { max-height: 94vh; overflow-y: auto; box-sizing: border-box; max-width: 560px; padding: 28px 36px; border: 1px solid #5fdc7a; background: rgba(0, 0, 0, 0.45); }
+  #start .box { max-height: 94vh; overflow-y: auto; box-sizing: border-box; max-width: 780px; padding: 28px 36px; border: 1px solid #5fdc7a; background: rgba(0, 0, 0, 0.45); }
   #start h1 { margin: 0 0 14px; font-size: 22px; letter-spacing: 3px; color: #7dff9a; }
   #start table { border-collapse: collapse; font-size: 14px; line-height: 1.7; }
   #start td:first-child { color: #7dff9a; padding-right: 22px; white-space: nowrap; }
@@ -40,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · Camel</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · five more planes</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -379,11 +380,16 @@ const SKINS = {
   f16: { a: 0x77828f, b: 0x97a2ae, under: 0xa9b3bd, scale: 0.16, water: -0.3, spine: 2.2 },
   tomcat: { a: 0x858d95, b: 0x9aa2aa, under: 0xb4bac0, scale: 0.13, water: -0.4, spine: 2.4 },
   camel: { a: 0x2fb53a, b: 0x3ccb47, under: 0x35c040, scale: 0.2, water: -3 },   // bright green all over
+  mig15: { a: 0xb4bac0, b: 0xc6ccd2, under: 0xbcc2c8, scale: 0.15, water: -3 },   // bare metal
+  fokker: { a: 0xb01e1e, b: 0xc42a26, under: 0xb82220, scale: 0.2, water: -3 },
+  harrier: { a: 0x56625c, b: 0x3f5a45, under: 0x8f9aa0, scale: 0.16, hard: true, water: -0.35 },
+  vulcan: { a: 0x4f5d4a, b: 0x6a7378, under: 0xc9cdd0, scale: 0.06, hard: true, water: -0.9 },
+  b52: { a: 0x6f777c, b: 0x7d858a, under: 0x8b9398, scale: 0.05, water: -1.2 },
   hawk: { a: 0x16223f, b: 0x1d2d52, under: 0x16223f, scale: 0.12, water: -3 },   // dark blue all over
 
   enemy: { a: 0x74492f, b: 0xaa8253, under: 0xb9b3a4, scale: 0.18, hard: true, spine: 0 },
 };
-const SIDE_Y0 = -2, SIDE_H = 6;   // the side view covers heights from 2 m below the centreline to 4 m above
+let SIDE_Y0 = -2, SIDE_H = 6;   // the side view covers heights from 2 m below the centreline to 4 m above; the bombers' tall fins need more (`sideY`)
 const hex3 = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
 const css = (h, a = 1) => `rgba(${hex3(h).join(',')},${a})`;
 const skinCache = {};
@@ -444,11 +450,19 @@ function planeSkin(spec, enemy) {
     f16: { wing: [3.0, 2.0, 0.36], under: [3.0, 2.0, 0.36], fus: [-4.9, -0.05, 0.26], fin: [5.55, 6.4, 3.12, 3.4] },
     tomcat: { wing: [6.6, 1.3, 0.5], under: [6.6, 1.3, 0.5], fus: [-5.9, -0.1, 0.3], fin: [7.9, 8.9, 3.0, 3.3] },
     camel: { wing: [3.1, -0.85, 0.52], under: [3.1, -0.4, 0.5], fus: [1.15, 0.05, 0.3], fin: [3.0, 3.5, -0.1, 1.05] },
+    mig15: { wing: [3.6, 1.25, 0.48], under: [3.6, 1.25, 0.48], fus: [2.7, 0.1, 0.4], fin: [4.0, 4.6, 2.5, 2.9] },
+    fokker: { wing: [2.6, -0.85, 0.42], under: [2.1, -0.45, 0.4], fus: [1.25, 0.02, 0.3], fin: [2.85, 3.5, -0.1, 0.95] },
+    harrier: { wing: [2.5, 1.5, 0.32], under: [2.5, 1.5, 0.32], fus: [-3.6, -0.1, 0.26], fin: [5.3, 5.9, 2.0, 2.35] },
+    vulcan: { wing: [11.5, 3.5, 1.3], under: [11.5, 3.5, 1.3], fus: [-8.5, 0, 0.7], fin: [10.6, 12.2, 5.6, 6.6] },
+    b52: { wing: [19, 5.2, 1.0], under: [19, 5.2, 1.0], fus: [-15, 0, 0.75], fin: [18.5, 20.5, 6.5, 7.3] },
     hawk: { wing: [3.3, 0.85, 0.4], under: [3.3, 0.85, 0.4], fus: [2.9, 0.1, 0.3], fin: [5.0, 5.7, 2.3, 2.55] },
   }[spec.id];
   const roundel = (g, cx, cy, r, kind) => {
     if (enemy) disc(g, cx, cy, r, [[1, YEL], [0.74, RED]]);
     else if (spec.id === 'hawk') disc(g, cx, cy, r, [[1, WHITE], [0.9, BLUE], [0.6, WHITE], [0.3, RED]]);
+    else if (spec.id === 'mig15') { g.fillStyle = css(RED); g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, rr = (i % 2 ? 0.4 : 1) * r * s; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.fill(); }
+    else if (spec.id === 'fokker') { rect(g, cx - r * s, cy - r * s, 2 * r, 2 * r, WHITE); rect(g, cx - r * 0.88 * s, cy - r * 0.24 * s, 1.76 * r, 0.48 * r, 0x111111); rect(g, cx - r * 0.24 * s, cy - r * 0.88 * s, 0.48 * r, 1.76 * r, 0x111111); }
+    else if (spec.id === 'harrier' || spec.id === 'vulcan') disc(g, cx, cy, r, [[1, BLUE], [0.45, RED]]);
     else if (spec.id === 'camel') disc(g, cx, cy, r, [[1, WHITE], [0.92, BLUE], [0.62, WHITE], [0.3, RED]]);
     else if (spec.id === 'spitfire') disc(g, cx, cy, r, kind === 'top' ? [[1, BLUE], [0.42, RED]] : kind === 'side' ? [[1, YEL], [0.84, BLUE], [0.52, WHITE], [0.3, RED]] : [[1, BLUE], [0.66, WHITE], [0.34, RED]]);
     else { disc(g, cx, cy, r, [[1, LOVIS]]); g.fillStyle = css(LOVIS); g.fillRect(cx - r * 1.9 * s, cy - r * 0.28 * s, r * 3.8 * s, r * 0.56 * s); }
@@ -463,6 +477,15 @@ function planeSkin(spec, enemy) {
     label('H', 1.55, 0.1, 0.55, 0xb4c2b0); label('V', 3.1, 0.12, 0.55, 0xb4c2b0);
     streak(side, X(-1.6), Y(0.14), X(1.3), Y(0.2), 0.2, 0.5);   // exhaust stain
     for (const sx of [-1, 1]) streak(top, X(sx * 2.1), (-0.9 + L / 2) * s, X(sx * 2.1), (0.4 + L / 2) * s, 0.14, 0.45);   // cannon soot
+  } else if (spec.id === 'mig15') {
+    rect(side, X(-L / 2), 0, L / 2 - 4.55, SIDE_H, RED);   // red nose ring
+    label('808', -3.6, 0.0, 0.5, RED);
+  } else if (spec.id === 'fokker') {
+    rect(side, X(f0), Y(fy0), fw, fy1 - fy0, WHITE);
+    rect(side, X(3.0), Y(0.35), 0.36, 0.1, 0x111111); rect(side, X(3.13), Y(0.2), 0.1, 0.4, 0x111111);
+  } else if (spec.id === 'harrier' || spec.id === 'vulcan') {
+    rect(side, X(f0), Y(fy0), fw / 2, fy1 - fy0, RED); rect(side, X(f0 + fw / 2), Y(fy0), fw / 2, fy1 - fy0, BLUE);
+    if (spec.id === 'vulcan') rect(side, X(-15), Y(0.9), 3.2, 0.5, 0x0c0f14, 0.75);
   } else if (spec.id === 'camel') {
     [BLUE, WHITE, RED].forEach((col, i) => rect(side, X(f0 + (fw * i) / 3), Y(fy0), fw / 3, fy1 - fy0, col));
     rect(side, X(1.9), 0, 0.22, SIDE_H, WHITE);   // white band behind the roundel
@@ -550,7 +573,10 @@ function plateGeo(pts, kind, L, tRoot, tTip = tRoot, half = 1) {
 }
 
 function makeModel(spec, enemy) {
-  const grp = new THREE.Group(), glows = [], moving = [], swing = [], L = spec.texL, half = spec.span / 2, skin = planeSkin(spec, enemy);
+  // An enemy of another type than the player's (a wave's designated opponent) keeps that type's own paint.
+  if (enemy && player.spec !== spec) enemy = false;
+  SIDE_Y0 = spec.sideY ? spec.sideY[0] : -2; SIDE_H = spec.sideY ? spec.sideY[1] : 6;
+  const grp = new THREE.Group(), glows = [], moving = [], swing = [], nozzles = [], L = spec.texL, half = spec.span / 2, skin = planeSkin(spec, enemy);
   const flat = (hex) => new THREE.MeshLambertMaterial({ color: hex });
   const dark = flat(0x1d2024), metal = flat(0x5b6066), hole = new THREE.MeshBasicMaterial({ color: 0x07090b, side: THREE.DoubleSide });
   const glass = new THREE.MeshPhongMaterial({ color: 0x1b2a36, specular: 0x8fa3b5, shininess: 35, flatShading: true });
@@ -654,6 +680,105 @@ function makeModel(spec, enemy) {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1.65, 24), new THREE.MeshBasicMaterial({ color: 0x9aa4ad, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
     prop.add(disc); grp.add(prop);
     grp.userData.prop = prop; grp.userData.propDisc = disc;
+  } else if (spec.id === 'mig15') {
+    const wt = [0.22, 0.08], tt = [0.08, 0.05];
+    body([[-5.0, 0.5, 0.5, 0], [-4.2, 0.68, 0.7, 0], [-2, 0.75, 0.78, 0], [0.5, 0.75, 0.78, 0], [2.8, 0.6, 0.62, 0.05], [4.6, 0.42, 0.42, 0.1]]);
+    add(new THREE.CircleGeometry(0.45, 16), hole, 0, 0, -5.01).rotation.y = Math.PI;   // nose intake, split down the middle
+    add(new THREE.BoxGeometry(0.06, 0.92, 0.5), skin.paint, 0, 0, -4.85);
+    add(tube(0.4, 0.42, 0.35), dark, 0, 0.1, 4.7);
+    canopy([[-2.9, 0.1, 0.02, 0.7], [-2.4, 0.33, 0.4, 0.7, 2.6], [-1.4, 0.36, 0.5, 0.72, 2.4], [-0.4, 0.3, 0.36, 0.72, 2.4], [0.4, 0.1, 0.05, 0.7]], [-2.4, -1.3]);
+    pair([[0.7, -1.6], [5.04, 1.4], [5.04, 2.9], [4.9, 2.85], [4.9, 2.4], [3.0, 1.65], [3.0, 2.1], [0.7, 1.2]], 0, wt);
+    hinge([[3.0, 1.65], [4.9, 2.4], [4.9, 2.85], [3.0, 2.1]], 0, wt, { roll: 0.35 });
+    fin([[2.2, 0.6], [4.9, 3.3], [5.2, 3.3], [4.7, 0.6]]);
+    rudder([[4.7, 0.6], [5.2, 3.3], [5.6, 3.3], [5.25, 0.6]]);
+    pair([[0.05, 4.2], [1.7, 5.25], [1.7, 5.5], [0.05, 4.7]], 2.2, tt);   // tailplane half way up the fin
+    hinge([[0.05, 4.7], [1.7, 5.5], [1.7, 5.85], [0.05, 5.1]], 2.2, tt, { elev: 0.45 });
+    for (const sx of [-1, 1]) {
+      for (const x of [2.2, 3.6]) add(new THREE.BoxGeometry(0.03, 0.14, 1.5), skin.paint, sx * x, 0.13, (x - 0.7) * 0.69 - 0.6);   // wing fences
+      add(tube(0.045, 0.045, 1.1, 6), dark, sx * 0.32, -0.62, -3.7);   // cannon under the nose
+    }
+    glow(0.36, 0, 0.1, 4.89);
+  } else if (spec.id === 'fokker') {
+    const wt = [0.14, 0.11], tt = [0.06, 0.05], ys = [1.15, 0.44, -0.42], zs = [-1.35, -1.15, -0.95], hs = [3.6, 3.1, 2.85];
+    body([[-1.9, 0.48, 0.48, 0], [-1.0, 0.42, 0.5, 0], [0.3, 0.38, 0.46, 0], [1.8, 0.2, 0.3, 0.05], [3.0, 0.03, 0.12, 0.1]]);
+    add(tube(0.52, 0.48, 0.5, 16), flat(0xb01e1e), 0, 0, -2.13);
+    add(new THREE.CircleGeometry(0.4, 16), hole, 0, -0.04, -2.39).rotation.y = Math.PI;
+    for (const sx of [-1, 1]) add(tube(0.035, 0.035, 0.9, 6), dark, sx * 0.14, 0.56, -0.9);
+    add(new THREE.BoxGeometry(0.44, 0.04, 0.55), hole, 0, 0.485, 0.35);
+    add(new THREE.SphereGeometry(0.15, 8, 6), flat(0x4a3324), 0, 0.68, 0.4);
+    // Three short wings stacked and stepped back; only the top one has ailerons.
+    ys.forEach((y, i) => { const z = zs[i], h = hs[i];
+      if (i === 0) { pair([[0, z], [h - 0.2, z], [h, z + 0.2], [h, z + 0.7], [2.0, z + 0.7], [2.0, z + 1.0], [0, z + 1.0]], y, wt); hinge([[2.0, z + 0.7], [h, z + 0.7], [h - 0.05, z + 0.95], [2.0, z + 1.0]], y, wt, { roll: 0.35 }); }
+      else pair([[0.36, z], [h - 0.15, z], [h, z + 0.2], [h, z + 0.85], [h - 0.15, z + 1.0], [0.36, z + 1.0]], y, wt); });
+    for (const sx of [-1, 1]) {
+      const gap = ys[0] - ys[2], lean = zs[0] - zs[2], st = add(new THREE.BoxGeometry(0.05, Math.hypot(gap, lean), 0.22), flat(0xb01e1e), sx * 2.5, (ys[0] + ys[2]) / 2, (zs[0] + zs[2]) / 2 + 0.5); st.rotation.x = Math.atan2(lean, gap);
+      for (const dz of [0.15, 0.8]) add(new THREE.BoxGeometry(0.04, 0.72, 0.07), flat(0x8a6a3a), sx * 0.34, 0.8, zs[0] + dz + 0.1);
+    }
+    pair([[0, 2.2], [1.3, 2.75], [1.3, 2.85], [0, 2.85]], 0.14, tt);
+    hinge([[0.05, 2.85], [1.3, 2.85], [1.2, 3.2], [0.05, 3.3]], 0.14, tt, { elev: 0.45 });
+    rudder([[2.85, -0.05], [2.85, 0.5], [3.0, 0.95], [3.35, 0.9], [3.5, 0.4], [3.3, -0.1]], 0, 0.06);   // no fixed fin: the whole surface turns
+    add(new THREE.BoxGeometry(spec.gear.main[0] * 2, 0.06, 0.42), skin.paint, 0, spec.gear.main[1] + 0.36, spec.gear.main[2]);   // the axle is a small wing
+    const prop = new THREE.Group(); prop.position.set(0, 0, -2.45);
+    for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.3, 0.04), flat(0x6b4a2a)); b.position.set(0, i ? -0.65 : 0.65, 0); prop.add(b); }
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(1.32, 24), new THREE.MeshBasicMaterial({ color: 0x9aa4ad, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
+    prop.add(disc); grp.add(prop);
+    grp.userData.prop = prop; grp.userData.propDisc = disc;
+  } else if (spec.id === 'harrier') {
+    const wt = [0.24, 0.08], tt = [0.09, 0.05], wy = 0.7;
+    body([[-7.0, 0.03, 0.03, -0.2], [-6.2, 0.25, 0.28, -0.15], [-4.8, 0.5, 0.6, 0], [-3, 0.62, 0.8, 0.1, 2.4], [-1, 0.7, 0.85, 0.1, 2.6], [1.5, 0.68, 0.8, 0.1, 2.6], [3.5, 0.5, 0.6, 0.15, 2.4], [5.5, 0.28, 0.35, 0.25], [7.0, 0.08, 0.1, 0.35]]);
+    canopy([[-5.2, 0.1, 0.02, 0.5], [-4.6, 0.32, 0.4, 0.52, 2.6], [-3.6, 0.36, 0.5, 0.6, 2.4], [-2.9, 0.3, 0.36, 0.62, 2.4], [-2.3, 0.12, 0.06, 0.62]], [-4.6, -3.3]);
+    pair([[0.6, -0.6], [3.85, 1.6], [3.85, 2.9], [3.6, 2.88], [3.6, 2.45], [2.2, 2.35], [2.2, 2.78], [0.6, 2.65]], wy, wt);
+    hinge([[2.2, 2.35], [3.6, 2.45], [3.6, 2.88], [2.2, 2.78]], wy, wt, { roll: 0.35 });
+    hinge([[0.3, 5.0], [2.1, 6.0], [2.1, 6.6], [0.3, 6.3]], 0.4, tt, { elev: 0.4 });
+    fin([[3.9, 0.6], [6.1, 3.0], [6.4, 3.0], [6.2, 0.6]]);
+    rudder([[6.2, 0.6], [6.4, 3.0], [6.9, 3.0], [6.75, 0.6]]);
+    for (const sx of [-1, 1]) {
+      body([[-2.9, 0.36, 0.62, 0.05, 3], [-1.6, 0.44, 0.7, 0.05, 3], [0.2, 0.3, 0.5, 0.05, 3]], sx * 0.85, 10);   // the big half-round intakes
+      add(new THREE.CircleGeometry(1, 12), hole, sx * 0.85, 0.05, -2.91).scale.set(0.33, 0.58, 1);
+      add(tube(0.1, 0.12, 1.6, 8), skin.under, sx * 3.45, wy - 0.25, 2.5);   // outrigger wheel fairings
+      add(tube(0.16, 0.16, 2.6, 8), skin.under, sx * 0.4, -0.85, 0.6);       // gun pods
+      // Four swivelling nozzles, two each side. Each is a short pipe on a pivot that `updateCamera` turns with `ac.sweep`.
+      for (const z of [-0.5, 1.7]) {
+        const g = new THREE.Group(); g.position.set(sx * 0.98, -0.25, z);
+        const pipe = new THREE.Mesh(tube(0.27, 0.3, 0.7, 10), dark); pipe.position.z = 0.35; g.add(pipe);
+        const gl = new THREE.Mesh(new THREE.CircleGeometry(0.24, 10), new THREE.MeshBasicMaterial({ color: 0xffa040, side: THREE.DoubleSide })); gl.position.z = 0.71; g.add(gl); glows.push(gl);
+        grp.add(g); nozzles.push(g);
+      }
+    }
+  } else if (spec.id === 'vulcan') {
+    const wt = [1.5, 0.15], wy = -0.3, te = (x) => 9.0 - (x - 1.4) * (1.5 / 15.5);
+    body([[-15, 0.05, 0.05, -0.6], [-13.5, 0.9, 0.9, -0.3], [-11, 1.4, 1.5, 0], [-6, 1.45, 1.5, 0], [4, 1.4, 1.4, 0], [10, 1.0, 1.0, 0.1], [15, 0.3, 0.4, 0.3]], 0, 16);
+    canopy([[-11.9, 0.3, 0.02, 1.15], [-11.2, 0.62, 0.5, 1.15, 2.6], [-10.2, 0.62, 0.45, 1.2, 2.6], [-9.6, 0.3, 0.05, 1.25]], [-11.2, -10.2]);
+    // One great triangle of a wing with a kinked leading edge, the trailing edge cut into four elevons.
+    pair([[1.4, -9], [5, -6.5], [16.9, 5.5], [16.9, 7.5], [16.5, te(16.5)], [16.5, te(16.5) - 1.35], [3.0, te(3.0) - 1.35], [3.0, te(3.0)], [1.4, 9.0]], wy, wt);
+    hinge([[9.5, te(9.5) - 1.35], [16.5, te(16.5) - 1.35], [16.5, te(16.5)], [9.5, te(9.5)]], wy, wt, { roll: 0.3, elev: 0.2 });
+    hinge([[3.0, te(3.0) - 1.35], [9.5, te(9.5) - 1.35], [9.5, te(9.5)], [3.0, te(3.0)]], wy, wt, { elev: 0.35 });
+    fin([[6, 1.2], [11.5, 7.8], [12.3, 7.8], [11.6, 1.1]], 0, 0.5);
+    rudder([[11.6, 1.1], [12.3, 7.8], [13.5, 7.8], [13.2, 1.0]], 0, 0.4);
+    for (const sx of [-1, 1]) {
+      const m = add(new THREE.BoxGeometry(2.6, 0.75, 0.3), hole, sx * 3.25, wy, -7.55); m.rotation.y = -sx * 0.61;   // letter-box intake in the wing root
+      for (const x of [2.3, 3.9]) { add(tube(0.62, 0.66, 2.2, 12), dark, sx * x, wy - 0.25, 9.2); glow(0.55, sx * x, wy - 0.25, 10.32); }
+    }
+    add(new THREE.BoxGeometry(1.6, 0.5, 9), skin.under, 0, -1.35, 0);   // bomb bay bulge
+  } else if (spec.id === 'b52') {
+    const wt = [1.2, 0.2], tt = [0.4, 0.15], wy = 1.6, le = (x) => -8 + (19 / 26.8) * (x - 1.4), te = (x) => 1.5 + 0.4515 * (x - 1.4);
+    body([[-24, 0.3, 0.3, -0.5], [-22.5, 1.3, 1.3, -0.2], [-20, 1.5, 1.9, 0, 3], [-10, 1.5, 1.9, 0, 3], [8, 1.5, 1.9, 0, 3], [16, 1.1, 1.3, 0.3, 2.5], [24, 0.35, 0.5, 0.8]], 0, 16);
+    canopy([[-22.5, 0.6, 0.02, 0.85], [-21.7, 1.1, 0.62, 0.95, 3], [-20.7, 1.2, 0.5, 1.35, 3], [-20.3, 1.0, 0.05, 1.8]], [-21.7]);
+    pair([[1.4, -8], [28.2, 11], [28.2, 13.6], [27.5, te(27.5)], [27.5, te(27.5) - 0.9], [19, te(19) - 0.9], [19, te(19)], [1.4, 1.5]], wy, wt);
+    hinge([[19, te(19) - 0.9], [27.5, te(27.5) - 0.9], [27.5, te(27.5)], [19, te(19)]], wy, wt, { roll: 0.3 });
+    pair([[0.5, 17], [7.6, 21.2], [7.6, 22.6], [0.5, 21]], 1.0, tt);
+    hinge([[0.5, 21], [7.6, 22.6], [7.6, 23.3], [0.5, 22.4]], 1.0, tt, { elev: 0.35 });
+    fin([[14, 1.8], [20.5, 9.5], [22.3, 9.5], [21.3, 1.6]], 0, 0.5);
+    rudder([[21.3, 1.6], [22.3, 9.5], [23.5, 9.5], [23.3, 1.5]], 0, 0.35);
+    add(tube(0.12, 0.12, 1.2, 6), dark, 0, 0.8, 24.4);   // tail gun
+    for (const sx of [-1, 1]) {
+      // Eight engines in four twin pods slung ahead of the wing on pylons.
+      for (const x of [9.5, 18]) { const z = le(x) - 0.3;
+        add(new THREE.BoxGeometry(0.25, 1.5, 3.6), skin.paint, sx * x, wy - 0.85, z + 1.2);
+        for (const dx of [-0.72, 0.72]) { add(tube(0.6, 0.62, 3.8, 12), skin.under, sx * x + dx, wy - 1.9, z); add(new THREE.CircleGeometry(0.5, 12), hole, sx * x + dx, wy - 1.9, z - 1.91).rotation.y = Math.PI; glow(0.42, sx * x + dx, wy - 1.9, z + 1.92); } }
+      add(tube(0.4, 0.4, 5, 8), skin.under, sx * 23, wy - 0.7, le(23) + 3);   // outrigger and tank pod
+      add(cone(0.4, 1.2), skin.under, sx * 23, wy - 0.7, le(23) - 0.1);
+    }
   } else if (spec.id === 'camel') {
     const wt = [0.13, 0.1], tt = [0.06, 0.05], yU = 1.08, yL = -0.38, zU = -1.6, zL = -1.12, ch = 1.37, cowl = flat(enemy ? 0x8a2a2a : 0xb9bcc0);
     body([[-1.95, 0.5, 0.5, 0], [-1.0, 0.44, 0.52, 0.02], [0.3, 0.4, 0.5, 0.02], [1.6, 0.24, 0.34, 0.06], [3.05, 0.04, 0.16, 0.12]]);
@@ -716,12 +841,12 @@ function makeModel(spec, enemy) {
     }
   }
   // Each leg hangs from a pivot at its top and swings up about it: forward, aft, or outward along the wing.
-  const gr = spec.gear, legs = [], TOP = gr.top || -0.25;   // legs on a low wing start below it, or their tops poke through
+  const gr = spec.gear, legs = [], TOP = gr.top || -0.25, WS = gr.wheel || 1;   // legs on a low wing start below it, or their tops poke through
   const FOLD = { fwd: ['x', 1.5], aft: ['x', -1.5], out: ['z', 1.45] };
   for (const [[x, y, z], how] of [[gr.nose, gr.fold.nose], [[-gr.main[0], gr.main[1], gr.main[2]], gr.fold.main], [gr.main, gr.fold.main]]) {
     const pivot = new THREE.Group(), len = TOP - (y + 0.5); pivot.position.set(x, TOP, z);
-    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, len, 6), metal); strut.position.y = -len / 2; pivot.add(strut);
-    const wr = how === 'fixed' && x === 0 ? 0.17 : x === 0 ? 0.27 : 0.36;   // tail wheel, nose wheel, main wheel
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.07 * WS, 0.07 * WS, len, 6), metal); strut.position.y = -len / 2; pivot.add(strut);
+    const wr = (how === 'fixed' && x === 0 ? 0.17 : x === 0 ? 0.27 : 0.36) * WS;   // tail wheel, nose wheel, main wheel
     const wheel = new THREE.Mesh(new THREE.CylinderGeometry(wr, wr, wr * 0.7, 12).rotateZ(Math.PI / 2), dark); wheel.position.y = y + wr - TOP; pivot.add(wheel);
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(wr * 0.45, wr * 0.45, wr * 0.74, 8).rotateZ(Math.PI / 2), metal); hub.position.copy(wheel.position); pivot.add(hub);
     grp.add(pivot);
@@ -738,7 +863,7 @@ function makeModel(spec, enemy) {
     return g;
   });
   grp.userData.stores = stores;
-  grp.userData.legs = legs; grp.userData.moving = moving; grp.userData.swing = swing;
+  grp.userData.legs = legs; grp.userData.moving = moving; grp.userData.swing = swing; grp.userData.nozzles = nozzles;
   grp.userData.glows = glows;
   scene.add(grp);
   return grp;
@@ -834,7 +959,88 @@ const PLANES = {
     // lowering the gear comes on by itself low down with the throttle back. Track much wider than the real 1.4 m and the wingtips forgiving: a held flare drops a wing at touchdown.
     gear: { main: [1.25, -1.35, -0.75], nose: [0, -0.5, 2.9], belly: -0.6, tipY: 0.1, maxSink: 5, area: 0, fixed: true, fold: { main: 'fixed', nose: 'fixed' }, top: -0.4 },
     stores: { type: 'none', n: 0, at: [] }, flares: 0,
-    hp: 30, hitRadius: 4, cruise: 50, cam: { h: 2.4, d: 10.5, eye: [0, 0.85, 0.25] },
+    hp: 30, hitRadius: 4, cruise: 50, foe: 'fokker', cam: { h: 2.4, d: 10.5, eye: [0, 0.85, 0.25] },
+  },
+  fokker: {
+    name: 'Triplane', full: 'Fokker Dr.I', blurb: 'All-red 1917 triplane, the Camel\'s rival. Slower still, turns even tighter, rolls lazily.',
+    colors: [0xb01e1e, 0xc42a26],
+    mass: 590, I: [950, 1400, 750], span: 7.19, length: 5.77,
+    wing: { S: 18.7, AR: 4.2, e: 0.75, stall: 0.32, inc: 0.03, z: 0.1 }, dihedral: 0.04,
+    tail: { S: 2.3, cla: 3.2, arm: 3.1 }, fin: { S: 1.6, cla: 2.6, arm: 3.2, h: 0.45 },
+    // More power than the real 110 hp, for the same reason as the Camel.
+    thrust: { power: 125000, eta: 0.75, static: 3100, spool: 1.0 },
+    topSpeed: { mil: 55 },
+    limits: { g: 5.5, pitchRate: 0.52, rollRate: 1.4, rollVref: 40 },
+    sideArea: 1.4, vertArea: 0.8, brakeArea: 0.2,
+    gun: { name: 'Spandau 7.92 x2', rounds: 500, rof: 16, speed: 740, dmg: 5, spread: 0.005 },
+    gear: { main: [1.2, -1.35, -0.7], nose: [0, -0.5, 2.85], belly: -0.6, tipY: 0.1, maxSink: 5, area: 0, fixed: true, fold: { main: 'fixed', nose: 'fixed' }, top: -0.4 },
+    stores: { type: 'none', n: 0, at: [] }, flares: 0,
+    hp: 30, hitRadius: 4, cruise: 45, foe: 'camel', cam: { h: 2.4, d: 10.5, eye: [0, 0.8, 0.45] },
+  },
+  mig15: {
+    name: 'MiG-15', full: 'MiG-15', blurb: 'Bare-metal early jet. Three heavy cannon that fire slowly, no missiles. Keep the speed up: it is slow to get it back.',
+    colors: [0xb4bac0, 0xc6ccd2],
+    mass: 4900, I: [24000, 27000, 7500], span: 10.08, length: 10.1,
+    wing: { S: 20.6, AR: 4.85, e: 0.8, stall: 0.3, inc: 0.01, z: 0.15 }, dihedral: 0,
+    tail: { S: 3.0, cla: 3.2, arm: 4.4 }, fin: { S: 4.0, cla: 2.7, arm: 4.2, h: 1.6 },
+    thrust: { mil: 26500, ab: 0, lapse: 0.45, spool: 0.25 },
+    topSpeed: { mil: 290 },
+    limits: { g: 8, pitchRate: 0.5, rollRate: 2.4, rollVref: 130 },
+    sideArea: 1.6, vertArea: 1.6, brakeArea: 0.9,
+    gun: { name: 'N-37 and NR-23', rounds: 160, rof: 12, speed: 700, dmg: 32, spread: 0.005 },
+    gear: { main: [1.9, -1.55, 0.5], nose: [0, -1.55, -3.3], belly: -0.85, tipY: 0, maxSink: 7.5, area: 0.7, fold: { main: 'out', nose: 'fwd' }, top: -0.2 },
+    stores: { type: 'none', n: 0, at: [] }, flares: 0,
+    hp: 95, hitRadius: 6, cruise: 175, cam: { h: 4, d: 19, eye: [0, 0.95, -2.0] },
+  },
+  harrier: {
+    name: 'Harrier', full: 'Harrier GR.3', blurb: 'Jump jet. The aircraft mode key swivels the nozzles down: hover, land anywhere, stop dead in a fight.',
+    colors: [0x56625c, 0x3f5a45],
+    // Flown light, so the engine out-pushes the weight by a quarter. `vtol`: how far the nozzles turn and how fast.
+    mass: 7800, I: [42000, 48000, 9500], span: 7.7, length: 14.1,
+    wing: { S: 18.7, AR: 3.2, e: 0.8, stall: 0.34, inc: 0.02, z: 0.2 }, dihedral: 0,
+    tail: { S: 4.4, cla: 3.0, arm: 5.0 }, fin: { S: 2.6, cla: 2.7, arm: 5.0, h: 1.5 },
+    thrust: { mil: 96000, ab: 0, lapse: 0.6, spool: 1.0 },
+    topSpeed: { mil: 300 },
+    limits: { g: 7.5, pitchRate: 0.5, rollRate: 3.2, rollVref: 140 },
+    sideArea: 1.8, vertArea: 1.8, brakeArea: 1.2,
+    vtol: { angle: 1.571, time: 1.8, drag: 9 },   // drag: extra body drag with the nozzles down, so turning them slows it like a brake
+    gun: { name: 'ADEN 30 mm x2', rounds: 260, rof: 34, speed: 790, dmg: 20, spread: 0.004 },
+    gear: { main: [1.3, -1.75, 1.0], nose: [0, -1.75, -3.4], belly: -1.0, tipY: 0.3, maxSink: 8.5, area: 0.9, fold: { main: 'aft', nose: 'fwd' }, top: -0.5 },
+    stores: { type: 'ir', n: 4, at: [[2.6, 0.35, 2.0], [-2.6, 0.35, 2.0], [1.7, 0.35, 1.4], [-1.7, 0.35, 1.4]] }, flares: 30,
+    hp: 100, hitRadius: 7, cruise: 180, cam: { h: 4.5, d: 22, eye: [0, 0.95, -4.0] },
+  },
+  vulcan: {
+    name: 'Vulcan', full: 'Vulcan B.2', blurb: 'Huge delta-wing bomber that handles like a fighter twice its size should not. No guns: bombs, flares and speed.',
+    colors: [0x4f5d4a, 0x6a7378],
+    // Inertias estimated from mass and size. It has no tailplane; `tail` stands for the elevons at the back of the delta.
+    mass: 72000, I: [3200000, 4800000, 1900000], span: 33.83, length: 30,
+    wing: { S: 368, AR: 3.1, e: 0.85, stall: 0.36, inc: 0.02, z: 1.0 }, dihedral: 0,
+    tail: { S: 45, cla: 3.0, arm: 9.5 }, fin: { S: 28, cla: 2.6, arm: 11, h: 3.5 },
+    thrust: { mil: 330000, ab: 0, lapse: 0.45, spool: 0.2 },
+    topSpeed: { mil: 285 },
+    limits: { g: 4, pitchRate: 0.3, rollRate: 1.1, rollVref: 150 },
+    sideArea: 12, vertArea: 12, brakeArea: 10,
+    gun: { name: 'none', rounds: 0, rof: 1, speed: 800, dmg: 0, spread: 0 },
+    gear: { main: [4.7, -3.6, 1.5], nose: [0, -3.6, -9.5], belly: -1.7, tipY: -0.5, maxSink: 6, area: 6, fold: { main: 'fwd', nose: 'fwd' }, top: -1.0, wheel: 1.8 },
+    stores: { type: 'bomb', n: 14, at: [] }, flares: 40,
+    hp: 320, hitRadius: 15, cruise: 190, foe: 'mig15', sideY: [-5, 16], cam: { h: 12, d: 62, eye: [0, 1.7, -10.7] },
+  },
+  b52: {
+    name: 'B-52', full: 'B-52 Stratofortress', blurb: 'Eight engines and the biggest bomb load. Ponderous: plan every turn. A tail gun shoots at whatever follows you.',
+    colors: [0x6f777c, 0x7d858a],
+    // Inertias estimated from mass and size. The real aircraft sits on four bogies in line under the body; here it is nose and mains.
+    mass: 125000, I: [15000000, 26000000, 13000000], span: 56.4, length: 48.5,
+    wing: { S: 370, AR: 8.56, e: 0.8, stall: 0.28, inc: 0.04, z: 1.5 }, dihedral: 0,
+    tail: { S: 84, cla: 3.2, arm: 21 }, fin: { S: 42, cla: 2.6, arm: 21, h: 4 },
+    thrust: { mil: 600000, ab: 0, lapse: 0.4, spool: 0.15 },
+    topSpeed: { mil: 270 },
+    limits: { g: 2.8, pitchRate: 0.17, rollRate: 0.5, rollVref: 150 },
+    sideArea: 22, vertArea: 22, brakeArea: 16,
+    gun: { name: 'none', rounds: 0, rof: 1, speed: 800, dmg: 0, spread: 0 },
+    turret: { range: 1000, rof: 8, speed: 850, dmg: 4 },
+    gear: { main: [3.0, -3.4, 4], nose: [0, -3.4, -13], belly: -2.1, tipY: 0.5, maxSink: 6, area: 8, fold: { main: 'fwd', nose: 'fwd' }, top: -1.4, wheel: 1.6 },
+    stores: { type: 'bomb', n: 30, at: [] }, flares: 60,
+    hp: 450, hitRadius: 22, cruise: 180, foe: 'mig15', sideY: [-5, 18], cam: { h: 16, d: 95, eye: [0, 1.6, -21.2] },
   },
 };
 const AFT_AREA = 0.045, SURF_CD0 = 0.008, STALL_WIDTH = 0.16, SOUND0 = 340.3;
@@ -1004,6 +1210,23 @@ class Aircraft {
     }
   }
 
+  // Nozzles turned down (Harrier). The engine carries the weight, and because wings and tail do nothing at walking
+  // pace, puffer jets take over: the stick asks for a tilt, and let go the aircraft levels itself. Two
+  // dampers stand in for a practised pilot's hands: one makes the throttle set climb or sink rate, not acceleration,
+  // and one bleeds off drift. All of it fades out between 50 and 110 m/s as the wings take over.
+  hover(lift) {
+    const sp = this.spec, c = this.ctrl, w = this.angVel;
+    _F.y += lift; this.g += lift / (sp.mass * GRAV);
+    const k = this.sweep * (1 - smoothstep(50, 110, this.speed)) * (this.onGround ? 0 : 1) * clamp(this.thr * 2.5, 0, 1);
+    if (k <= 0) return;
+    const hold = 0.12 * this.sweepWant;   // no drift damping while accelerating away with the nozzles on their way aft
+    _F.add(_f.set(-this.vel.x * hold, clamp(-this.vel.y * 0.6, -0.4 * GRAV, 0.4 * GRAV), -this.vel.z * hold).multiplyScalar(sp.mass * k).applyQuaternion(_qi));
+    const pit = this.fwd(_f).y, bank = _f.set(1, 0, 0).applyQuaternion(this.quat).y;
+    // The stick sets a tilt, 15 degrees of nose and 25 of bank at most, not a rate: held over, a rate took it onto its side.
+    _T.x += sp.I[0] * 5 * k * ((c.pitch * 0.26 - pit) * 2.5 - w.x);
+    _T.z += sp.I[2] * 5 * k * ((-c.roll * 0.42 - bank) * 2.5 - w.z);
+    _T.y += sp.I[1] * 4 * k * (-c.yaw * 0.7 - w.y);
+  }
   step(dt) {
     const c = this.ctrl, s = this.stick, w = this.angVel, sp = this.spec, lim = sp.limits;
     // Pull comes on quickly but eases off slowly: the turn carries on for a moment after the stick is released,
@@ -1016,7 +1239,11 @@ class Aircraft {
     this.thr = approach(this.thr, !this.alive ? 0 : burn ? sp.maxThrottle : c.throttle, (burn || this.thr > 1 ? 0.9 : sp.thrust.spool) * dt);
     if (sp.gear.fixed) this.gearDown = this.onGround || (c.throttle < 0.5 && this.pos.y + sp.gear.main[1] - groundAt(this.pos.x, this.pos.z) < 40);
     this.gear = approach(this.gear, this.gearDown ? 1 : 0, dt / 2.5);
-    const sw = this.spec.sweep; if (sw) this.sweep = approach(this.sweep, this.sweepWant, dt / sw.time);   // flaps travel with the gear
+    const sw = this.spec.sweep, md = sw || sp.vtol;
+    // Harrier nozzles asked aft while too slow to fly on the wing only go part of the way, then follow the speed up:
+    // turned straight aft from a hover it fell 560 m before it flew.
+    const droop = sp.vtol && !this.onGround && this.alive ? Math.max(0, 0.78 * (1 - (this.speed / (1.5 * sp.vStall)) ** 2)) : 0;
+    if (md) this.sweep = approach(this.sweep, Math.max(this.sweepWant, droop), dt / md.time);   // flaps travel with the gear
     if (this.rail && this.alive) return this.rail(this, dt);   // scripted flight path: see ridePath
 
     _qi.copy(this.quat).invert();
@@ -1048,6 +1275,9 @@ class Aircraft {
       this.fwd(_ax); qCmd -= Math.max(0, Math.asin(clamp(_ax.y, -1, 1)) - 0.17 - Math.max(0, sp.sitPitch) * 0.3) * 6;
       // With the power back the flare may level the aircraft off but not climb it away, which is what ends in a stall.
       if (this.thr < 0.4) qCmd -= Math.max(0, this.vel.y + 0.3) * 0.2;
+      // These two were sized for fighters. A bomber obeying them threw its nose down several times faster than it can
+      // pitch and dived into the runway, so a slow-pitching type is never pushed down faster than its own limit.
+      if (lim.pitchRate < 0.4) qCmd = Math.max(qCmd, -lim.pitchRate);
     }
     if (this.onGround) {
       // On the wheels: stop the rotation short of a tail strike, and don't let the loop wind up while rolling slowly.
@@ -1113,7 +1343,7 @@ class Aircraft {
     // A fast jet pulled hard scrubs its speed off quickly, down toward the speed where it turns tightest; below that the
     // turn costs no more than before. Without it a turn begun fast stays kilometres wide (the owner's complaint about the F-16).
     const bl = sp.bleed, scrub = bl ? bl.area * (bl.spread ? 1 - this.sweep : 1) * smoothstep(bl.from, bl.full, V) * clamp((this.g - 2) / (lim.g - 2), 0, 1) ** 2 : 0;   // `spread`: only with swing wings out
-    _F.z -= k * _vb.z * (sp.bodyCdA * (1 + sp.waveK * smoothstep(0.9, 1.1, mach) + idle + (sw ? (sw.drag - 1) * (1 - this.sweep) : 0)) + sp.wing.S * 0.7 * aX * aX + scrub + sp.brakeArea * c.brake + sp.gear.area * 1.6 * this.gear + (this.alive ? 0 : 1));
+    _F.z -= k * _vb.z * (sp.bodyCdA * (1 + sp.waveK * smoothstep(0.9, 1.1, mach) + idle + (sw ? (sw.drag - 1) * (1 - this.sweep) : 0) + (sp.vtol && this.sweepWant ? sp.vtol.drag * this.sweep : 0)) + sp.wing.S * 0.7 * aX * aX + scrub + sp.brakeArea * c.brake + sp.gear.area * 1.6 * this.gear + (this.alive ? 0 : 1));
     // Ground cushion: with the gear down, the last few metres of a descent are slowed, a much stronger version
     // of real ground effect. A steady approach then touches down inside the gear's limit without a perfect flare.
     if (this.gear > 0.99 && this.alive && this.vel.y < -1.5) {
@@ -1127,7 +1357,9 @@ class Aircraft {
       const dry = (0.05 + 0.95 * Math.min(this.thr, 1)) * sp.thrustAt(V, mach, false);
       // Extra shove well below top speed, fading to nothing at it, so the burner hits hard without raising the top speed.
       const burner = this.thr > 1 ? (sp.thrustAt(V, mach, true) - sp.thrustAt(V, mach, false)) * clamp((this.thr - 1) / 0.3, 0, 1) * (1 + AB_KICK * clamp(1 - V / sp.topSpeed.ab, 0, 1)) : 0;
-      _F.z -= (dry + burner) * Math.pow(rho / 1.225, 0.7) * (this.hp < sp.hp * 0.4 ? 0.6 : 1);
+      const T = (dry + burner) * Math.pow(rho / 1.225, 0.7) * (this.hp < sp.hp * 0.4 ? 0.6 : 1), na = sp.vtol ? sp.vtol.angle * this.sweep : 0;
+      _F.z -= T * Math.cos(na);
+      if (na > 0) this.hover(T * Math.sin(na));
     }
 
     const IX = sp.I[0], IY = sp.I[1], IZ = sp.I[2] * TUNE.rollInertia, wx = w.x, wy = w.y, wz = w.z;
@@ -1332,6 +1564,8 @@ function resetGame(startMode = game.startMode) {
   enemies.length = 0; friends.length = 0; bullets.length = 0; particles.length = 0; flares.length = 0;
   for (const m of missiles) if (m.mesh) { scene.remove(m.mesh); mslPool.push(m.mesh); }
   missiles.length = 0;
+  for (const b of bombs) scene.remove(b.mesh);
+  bombs.length = 0; clearTarget(); game.hits = 0;
   player.reset();
   player.quat.identity();
   if (startMode === 'runway') {
@@ -1357,7 +1591,7 @@ function spawnWave() {
   player.fwd(_a); _a.y = 0; _a.normalize();
   _b.set(-_a.z, 0, _a.x);
   for (let i = 0; i < n; i++) {
-    const e = new Aircraft(player.spec, false);
+    const e = new Aircraft(PLANES[player.spec.foe] || player.spec, false);   // `foe`: types that meet another type and not their own
     e.pos.copy(player.pos).addScaledVector(_a, 4500 + i * 500).addScaledVector(_b, (i - (n - 1) / 2) * 900 + (Math.random() - 0.5) * 1200);
     e.pos.y = Math.max(player.pos.y + (Math.random() - 0.5) * 500, groundAt(e.pos.x, e.pos.z) + 700);
     e.quat.setFromRotationMatrix(_m4.lookAt(e.pos, player.pos, UP));
@@ -1395,8 +1629,8 @@ const keys = {};
 // Key remapping. The game itself only ever sees the original key of each action; a pressed key is translated to that on the
 // way in. A key that has lost its action to another key does nothing.
 const ACTIONS = [['KeyS', 'Pull up'], ['KeyW', 'Push down'], ['KeyA', 'Roll left'], ['KeyD', 'Roll right'], ['KeyQ', 'Rudder left'], ['KeyE', 'Rudder right'],
-  ['ShiftLeft', 'Throttle up'], ['KeyR', 'Afterburner (hold)'], ['KeyZ', 'Throttle down'], ['KeyB', 'Airbrake and wheel brakes (hold)'], ['KeyG', 'Landing gear and flaps'], ['KeyV', 'Aircraft mode (Tomcat: swing the wings)'],
-  ['Space', 'Guns'], ['KeyF', 'Missile (jets only)'], ['KeyX', 'Flares'], ['KeyC', 'Camera: chase / locked / cockpit'], ['KeyT', 'Feel settings (live sliders)'],
+  ['ShiftLeft', 'Throttle up'], ['KeyR', 'Afterburner (hold)'], ['KeyZ', 'Throttle down'], ['KeyB', 'Airbrake and wheel brakes (hold)'], ['KeyG', 'Landing gear and flaps'], ['KeyV', 'Aircraft mode (Tomcat wings, Harrier nozzles)'],
+  ['Space', 'Guns'], ['KeyF', 'Missile or bomb'], ['KeyX', 'Flares'], ['KeyC', 'Camera: chase / locked / cockpit'], ['KeyT', 'Feel settings (live sliders)'],
   ['KeyP', 'Pause'], ['KeyM', 'Mute'], ['KeyN', 'Back to this menu']];
 const bind = {}; let keyFrom = {}, keyWait = null;
 const keyName = (c) => c.replace(/^Key|^Digit/, '').replace(/^Arrow(.*)$/, '$1 arrow').replace(/^(Shift|Control|Alt|Meta)(Left|Right)$/, '$2 $1').replace(/^Numpad/, 'Num ');
@@ -2059,12 +2293,13 @@ function toggleGear() {
   player.gearDown = !player.gearDown;
   say(player.gearDown ? 'Gear and flaps down' : 'Gear and flaps up', 2);
 }
-// One key for whatever a type can change about itself in flight. Only the Tomcat has anything: its wings.
+// One key for whatever a type can change about itself in flight: the Tomcat's wings, the Harrier's nozzles.
 function toggleMode() {
   if (game.state !== 'play' || !player.alive) return;
-  if (!player.spec.sweep) { say('This aircraft has no other mode', 2); return; }
+  if (!player.spec.sweep && !player.spec.vtol) { say('This aircraft has no other mode', 2); return; }
   player.sweepWant = player.sweepWant ? 0 : 1;
-  say(player.sweepWant ? 'Wings back: fast, wide turns' : 'Wings out: slow, tight turns', 2.5);
+  if (player.spec.vtol) say(player.sweepWant ? 'Nozzles down: throttle is now up and down' : 'Nozzles aft: full throttle to fly away', 3);
+  else say(player.sweepWant ? 'Wings back: fast, wide turns' : 'Wings out: slow, tight turns', 2.5);
 }
 let padGearLatch = false;
 function readInput(dt) {
@@ -2382,6 +2617,60 @@ function dropFlare(ac) {
     if (Math.random() < pr) { m.tgt = f; m.fooled = true; }
   }
 }
+// Free-fall bombs, a ground target to drop them on in arcade, and a tail gun that looks after itself.
+const bombs = [], bombGeo = new THREE.CylinderGeometry(0.28, 0.2, 2.4, 8).rotateX(Math.PI / 2), bombMat = new THREE.MeshLambertMaterial({ color: 0x3c4238 });
+function dropBomb(ac) {
+  ac.msl--;
+  const mesh = new THREE.Mesh(bombGeo, bombMat); scene.add(mesh);
+  bombs.push({ p: _a.set(0, ac.spec.gear.belly - 0.6, 0).applyQuaternion(ac.quat).add(ac.pos).clone(), v: ac.vel.clone(), mesh });
+  if (ac.isPlayer) sound.burst(300, 0.15, 0.3);
+}
+function updateBombs(dt) {
+  for (let i = bombs.length - 1; i >= 0; i--) {
+    const b = bombs[i];
+    b.v.y -= GRAV * dt; b.p.addScaledVector(b.v, dt); b.mesh.position.copy(b.p); b.mesh.lookAt(_a.copy(b.p).add(b.v));
+    if (b.p.y > Math.max(0, groundAt(b.p.x, b.p.z))) continue;
+    scene.remove(b.mesh); bombs[i] = bombs[bombs.length - 1]; bombs.pop();
+    explosion(b.p, _a.set(0, 25, 0), 2.2);
+    const d = b.p.distanceTo(player.pos); sound.burst(90, 1.6, clamp(1.4 - d / 2500, 0.1, 1), 'lowpass'); if (d < 600) game.shake = Math.max(game.shake, 0.5);
+    if (game.tgt && hdist(b.p, game.tgt.pos) < TGT_R) targetHit();
+  }
+}
+const TGT_R = 110;   // a bomb this close to the middle of the depot counts
+function clearTarget() { if (game.tgt) scene.remove(game.tgt.mesh); game.tgt = null; }
+function placeTarget() {
+  clearTarget();
+  let x = 0, z = 0, h = 0;
+  for (let i = 0; i < 60; i++) {
+    const a = Math.random() * 6.283, r = 7000 + Math.random() * 4000;
+    x = clamp(player.pos.x + Math.cos(a) * r, -14000, 14000); z = clamp(player.pos.z + Math.sin(a) * r, -14000, 14000); h = groundAt(x, z);
+    if (h > 15 && hdist({ x, z }, AIRFIELD) > 3000 && Math.abs(groundAt(x + 80, z) - h) < 10 && Math.abs(groundAt(x, z + 80) - h) < 10) break;
+  }
+  const g = new THREE.Group(), mat = (c) => new THREE.MeshLambertMaterial({ color: c });
+  for (const [dx, dz, w, hh, d, c] of [[-45, -20, 60, 16, 28, 0x6a6258], [35, -35, 50, 14, 26, 0x75695a], [-30, 40, 70, 18, 30, 0x5d5a55], [50, 30, 36, 12, 36, 0x7a4a3a]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), mat(c)); m.position.set(dx, groundAt(x + dx, z + dz) - h + hh / 2 - 1, dz); g.add(m); }
+  for (const [dx, dz] of [[0, 0], [22, 5], [8, -55]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 14, 14), mat(0xb9b6ae)); m.position.set(dx, groundAt(x + dx, z + dz) - h + 6, dz); g.add(m); }
+  const ch = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3.5, 60, 8), mat(0x8a4a3a)); ch.position.set(-70, 29, 10); g.add(ch);
+  g.position.set(x, h, z); scene.add(g);
+  game.tgt = { pos: new V3(x, h, z), mesh: g };
+}
+function targetHit() {
+  const t = game.tgt; game.hits++;
+  for (let i = 0; i < 5; i++) explosion(_b.set((Math.random() - 0.5) * 120, 10, (Math.random() - 0.5) * 120).add(t.pos), _a.set(0, 30, 0), 2.5);
+  player.msl = Math.min(player.spec.stores.n, player.msl + 4);
+  placeTarget(); say('Target destroyed. Four bombs back, next target marked', 4);
+}
+function turretFire(ac, dt) {
+  const tu = ac.spec.turret; ac.turCd = Math.max(0, (ac.turCd || 0) - dt);
+  if (!ac.alive || ac.onGround) return;
+  ac.fwd(_a); let best = null, bd = tu.range;
+  for (const e of enemies) if (e.alive) { const d = _b.copy(e.pos).sub(ac.pos).length(); if (d < bd && _b.dot(_a) / d < -0.35) { bd = d; best = e; } }
+  if (!best || ac.turCd > 0 || bullets.length >= MAXB) return;
+  ac.turCd = 1 / tu.rof;
+  const tail = ac.pos.clone().addScaledVector(_a, -ac.spec.length / 2 - 1), t = bd / tu.speed;
+  const v = _b.copy(best.pos).addScaledVector(best.vel, t).sub(tail).addScaledVector(ac.vel, -t).normalize().add(_c.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.03)).multiplyScalar(tu.speed).add(ac.vel).clone();
+  bullets.push({ p: tail, v, life: 1.5, owner: ac, dmg: tu.dmg });
+  if (ac.isPlayer) sound.burst(700, 0.05, 0.15);
+}
 function fireStores(ac, dt) {
   ac.mslCd -= dt; ac.flareCd -= dt;
   if (!ac.alive) return;
@@ -2389,6 +2678,7 @@ function fireStores(ac, dt) {
   if (c.flare && ac.flares > 0 && ac.flareCd <= 0) dropFlare(ac);
   if (c.missile && ac.msl > 0 && ac.mslCd <= 0 && !ac.onGround) {
     if (st.type === 'ir') { launch(ac, ac.lockT >= LOCK_TIME ? ac.lockTgt : null); ac.mslCd = ac.isPlayer ? 1 : 8; }
+    else if (st.type === 'bomb') { dropBomb(ac); ac.mslCd = 0.3; }
     else { launch(ac, null); if (ac.msl > 0) launch(ac, null); ac.mslCd = 0.4; }   // rockets leave in pairs, one from each wing
   }
 }
@@ -2544,11 +2834,13 @@ function simulate(dt) {
   for (const e of [...enemies, ...friends]) {
     if (!e.gone && !e.ghost && !player.gone && e.pos.distanceToSquared(player.pos) < (e.noTag || e.friendly ? 36 : 100)) { destroy(e); destroy(player); }
   }
-  updateBullets(dt, all); updateStores(dt, all); updateLock(dt);
+  updateBullets(dt, all); updateStores(dt, all); updateBombs(dt); updateLock(dt);
+  if (player.spec.turret) turretFire(player, dt);
 
   if (game.mode === 'mission') { if (game.state === 'play' && game.m) missionUpdate(dt); }
   else if (game.state === 'play') {
     const agl = player.pos.y - groundAt(player.pos.x, player.pos.z);
+    if (player.spec.stores.type === 'bomb' && !game.tgt && game.airborne) { placeTarget(); say('Target marked: bomb the depot', 4); }
     if (!game.airborne && agl > 100) { game.airborne = true; game.needsService = true; game.waveT = Math.max(game.waveT, 4); }
     if (game.needsService && player.onGround && player.speed < 1.5 && nearAirfield(player)) {
       game.needsService = false; game.airborne = false;
@@ -2589,6 +2881,7 @@ function updateCamera(dt) {
       else mv.g.rotation.x = (mv.flap || 0) * ease - (mv.roll || 0) * mv.side * ac.stick.roll + (mv.elev || 0) * clamp(ac.elev / 0.5 - 0.5 * ac.stick.pitch, -1, 1);   // part stick, so a push shows as clearly as a pull
     }
     if (ud.swing) for (const sg of ud.swing) sg.g.rotation.y = -sg.side * ac.spec.sweep.angle * smoothstep(0, 1, ac.sweep);   // eased at both ends, like a heavy part on a screw jack
+    if (ud.nozzles.length) for (const nz of ud.nozzles) nz.rotation.x = ac.spec.vtol.angle * ac.sweep;
     ac.mesh.userData.stores.forEach((st, i) => { st.visible = i < ac.msl; });
     for (const gl of ac.mesh.userData.glows) gl.scale.setScalar(0.35 + Math.min(ac.thr, 1) * 0.55 + Math.max(0, ac.thr - 1) * 1.2);
     const prop = ac.mesh.userData.prop;
@@ -2707,7 +3000,7 @@ function drawHUD() {
       if (on) {
         hud.strokeRect(s.x - 13, s.y - 13, 26, 26);
         text((d / 1000).toFixed(1) + ' km', s.x, s.y + 30, 12, 'center', '#ff6a5a');
-        if (e === nearest && d < 1500) {
+        if (e === nearest && d < 1500 && p.spec.gun.rounds) {
           const l = proj(aimPoint(p, e, _b));
           if (l.ok) {
             // The ring is the hit zone: put the gun cross inside it and the rounds land. It turns green when that is so.
@@ -2767,13 +3060,14 @@ function drawHUD() {
     if (p.ctrl.brake) text('BRAKE', bx + 190, by - 40, 12, 'left', '#ffe27a');
     const hf = Math.max(0, p.hp) / p.spec.hp, hc = hf > 0.55 ? HUDC : hf > 0.25 ? '#ffe27a' : '#ff6a5a';
     text('HULL', bx, by - 40, 12); hud.strokeRect(bx + 40, by - 51, 140, 12); hud.fillStyle = hc; hud.fillRect(bx + 40, by - 51, 140 * hf, 12);
-    text('GUN  ' + Math.floor(p.ammo), bx, by - 16, 14, 'left', p.ammo >= 1 ? HUDC : '#ff6a5a');
+    if (p.spec.gun.rounds) text('GUN  ' + Math.floor(p.ammo), bx, by - 16, 14, 'left', p.ammo >= 1 ? HUDC : '#ff6a5a'); else text(p.spec.turret ? 'TAIL GUN' : 'NO GUN', bx, by - 16, 14, 'left', '#8fa89a');
     text(p.spec.name, bx, by - 84, 12);
     const ir = p.spec.stores.type === 'ir';
-    if (p.spec.stores.n) text((ir ? 'MSL  ' : 'RKT  ') + Math.floor(p.msl) + (ir ? '   FLR  ' + p.flares : ''), bx + 110, by - 16, 14, 'left', p.msl >= 1 ? HUDC : '#ff6a5a');
-    text(game.mode === 'mission' && game.m ? game.m.def.name.toUpperCase() : `WAVE ${game.wave}   KILLS ${game.kills}`, W - 24, by - 16, 14, 'right');
+    if (p.spec.stores.n) text((ir ? 'MSL  ' : p.spec.stores.type === 'bomb' ? 'BOMB  ' : 'RKT  ') + Math.floor(p.msl) + (p.spec.flares ? '   FLR  ' + p.flares : ''), bx + 110, by - 16, 14, 'left', p.msl >= 1 ? HUDC : '#ff6a5a');
+    text(game.mode === 'mission' && game.m ? game.m.def.name.toUpperCase() : `WAVE ${game.wave}   KILLS ${game.kills}${game.tgt ? '   TARGETS ' + game.hits : ''}`, W - 24, by - 16, 14, 'right');
 
     if (p.spec.sweep) text(p.sweep > 0.99 ? 'WINGS BACK' : p.sweep > 0.01 ? 'WINGS ..' : 'WINGS OUT', bx, by - 120, 12, 'left', p.sweep > 0.01 && p.sweep < 0.99 ? '#ffe27a' : HUDC);
+    if (p.spec.vtol) text(p.sweep > 0.99 ? 'NOZZLES DOWN' : p.sweep > 0.01 ? 'NOZZLES ..' : 'NOZZLES AFT', bx, by - 120, 12, 'left', p.sweep > 0.01 ? '#ffe27a' : HUDC);
     text(p.spec.gear.fixed ? 'GEAR FIXED' : p.gear > 0.99 ? 'GEAR DN' : p.gear > 0.01 ? 'GEAR ..' : 'GEAR UP', bx, by - 106, 12, 'left', p.gear > 0.99 ? HUDC : p.gear > 0.01 ? '#ffe27a' : '#8fa89a');
     // Friendly aircraft: a blue box, so nobody shoots the wrong one.
     for (const f of friends) {
@@ -2789,7 +3083,14 @@ function drawHUD() {
       }
     }
     // Mission waypoint: a diamond in the world, or a label at the edge of the view pointing toward it.
-    const mm = game.mode === 'mission' ? game.m : null;
+    const mm = game.mode === 'mission' ? game.m : game.tgt ? { nav: game.tgt.pos, navLabel: 'TARGET' } : null;
+    // Bomb sight: where a bomb let go now would land.
+    if (p.spec.stores.type === 'bomb' && p.alive && !p.onGround) {
+      _c.copy(p.pos); _d.copy(p.vel);
+      for (let i = 0; i < 300 && _c.y > Math.max(0, groundAt(_c.x, _c.z)); i++) { _d.y -= GRAV * 0.2; _c.addScaledVector(_d, 0.2); }
+      const q = proj(_c);
+      if (q.ok) { hud.strokeStyle = '#ffe27a'; hud.beginPath(); hud.arc(q.x, q.y, 9, 0, 6.3); hud.moveTo(q.x - 15, q.y); hud.lineTo(q.x + 15, q.y); hud.moveTo(q.x, q.y - 15); hud.lineTo(q.x, q.y + 15); hud.stroke(); text('BOMBS', q.x, q.y + 30, 11, 'center', '#ffe27a'); }
+    }
     if (mm && mm.nav) {
       const q = proj(mm.nav), nd2 = mm.nav.distanceTo(p.pos), lab = `${mm.navLabel || 'WAYPOINT'} ${(nd2 / 1000).toFixed(1)} km`;
       hud.strokeStyle = '#ffe27a';
@@ -2839,7 +3140,7 @@ function drawHUD() {
       if (p.onGround) { if (p.ctrl.brake || (p.ctrl.throttle < 0.05 && p.speed < 4)) text('WHEEL BRAKES', cx, cy + 90, 16, 'center', '#ffe27a'); }
       else if (blink && p.gear < 0.5 && (p.pos.y + p.vel.y * 3 < hAhead + 40 || (agl < 600 && sink > 60))) text('PULL UP', cx, cy + 90, 26, 'center', '#ff6a5a');
       else if (blink && !p.spec.gear.fixed && p.gear < 0.5 && agl < 500 && p.speed < p.spec.vStall * 1.6 && p.ctrl.throttle < 0.6) text('GEAR UP', cx, cy + 90, 22, 'center', '#ffe27a');
-      else if (blink && (Math.abs(p.alpha) > p.spec.alphaStall + 0.01 || p.speed < p.spec.vStall * 1.05)) text('STALL', cx, cy + 90, 24, 'center', '#ffe27a');
+      else if (blink && !(p.spec.vtol && p.sweep > 0.5) && (Math.abs(p.alpha) > p.spec.alphaStall + 0.01 || p.speed < p.spec.vStall * 1.05)) text('STALL', cx, cy + 90, 24, 'center', '#ffe27a');
       if (Math.hypot(p.pos.x, p.pos.z) > SIZE * 0.75) text('Leaving the combat area: turn back', cx, 64, 14, 'center', '#ffe27a');
     }
   }
