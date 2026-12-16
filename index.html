@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · camera views on C</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · brakes hold it down</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -2372,6 +2372,11 @@ function readInput(dt) {
     if (gp.buttons[3]?.pressed && !padGearLatch) toggleGear();
     padGearLatch = !!gp.buttons[3]?.pressed;
   }
+  // Braking with the stick still held back from the flare kept the wing flying: the wheels skipped along with no weight
+  // on them and the brakes had nothing to grip (a Hawk floated 1,100 m). Once a wheel has touched with the brake on,
+  // the pull is ignored for a moment, so the aircraft sits down and stays down.
+  if (brake && player.onGround) player.brakeT = 1.5; else player.brakeT = Math.max(0, (player.brakeT || 0) - dt);
+  if (brake && player.brakeT > 0) pitch = Math.min(pitch, 0);
   c.pitch = clamp(pitch, -1, 1); c.roll = clamp(roll, -1, 1); c.yaw = clamp(yaw, -1, 1);
   if (brake && player.onGround) thr = -3;   // wheel brakes pull the throttle to idle
   c.throttle = clamp(c.throttle + thr * 0.6 * dt, 0, 1); c.burner = burner && !(brake && player.onGround); c.brake = brake; c.fire = fire; c.missile = missile; c.flare = flare;
