@@ -38,7 +38,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · skills and missions</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · new island</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -129,7 +129,7 @@ resize();
 
 // ───────────────────────── terrain ─────────────────────────
 const SIZE = 36000, N = 600, CELL = SIZE / N;
-const RIVER = new Uint8Array((N + 1) * (N + 1)), SHADE = new Float32Array((N + 1) * (N + 1)).fill(1);
+const RIVER = new Uint8Array((N + 1) * (N + 1)), MESA = new Float32Array((N + 1) * (N + 1)), WOOD = new Float32Array((N + 1) * (N + 1)), SHADE = new Float32Array((N + 1) * (N + 1)).fill(1);
 const shadeAt = (x, z) => SHADE[clamp(Math.round((z + SIZE / 2) / CELL), 0, N) * (N + 1) + clamp(Math.round((x + SIZE / 2) / CELL), 0, N)];
 const HEIGHTS = new Float32Array((N + 1) * (N + 1));
 
@@ -149,23 +149,44 @@ function fbm(x, z, oct) {
   for (let i = 0; i < oct; i++) { s += a * vnoise(x * f + i * 17.3, z * f - i * 9.1); n += a; a *= 0.5; f *= 2.03; }
   return s / n;
 }
-let riverHere = false;
-// Highlands cut by winding river valleys and narrower side canyons, with rolling lowlands between.
+let riverHere = false, mesaHere = 0, woodHere = 0;
+const lerp = (a, b, t) => a + (b - a) * t;
+// The island is laid out in regions so that each part of it flies differently: tall mountains in the north-west,
+// a flat-topped tableland in the east cut by steep-walled canyons, wooded hills in the south-west, rolling open
+// country in the middle where the airfield goes, and one deep river gorge running north to south between the
+// middle and the tableland. Stretches of the coast, and all of the tableland's, end in cliffs.
 function terrainFn(x, z) {
-  const r = Math.hypot(x, z) / (SIZE * 0.5), mask = 1 - smoothstep(0.62, 0.97, r);
-  // Warp the coordinates so valleys meander instead of following the noise grid.
+  const r = Math.hypot(x, z) / (SIZE * 0.5);
+  // Warp the coordinates so valleys and region edges meander instead of following the noise grid.
   const wx = x + 2200 * (fbm(x / 5000 + 11, z / 5000 + 7, 3) - 0.5), wz = z + 2200 * (fbm(x / 5000 - 5, z / 5000 + 31, 3) - 0.5);
+  const blob = (cx, cz, R) => 1 - smoothstep(0.5, 1, Math.hypot(wx - cx, wz - cz) / R);
+  const mtn = blob(-6500, -8500, 9500), mesa = smoothstep(0.12, 0.42, blob(9000, -1500, 7500)), wood = blob(-8500, 7500, 7500);
   const base = fbm(wx / 9000, wz / 9000, 5);
   const ridge = 1 - Math.abs(2 * fbm(wx / 6000 + 50, wz / 6000 + 50, 4) - 1);
-  const plains = smoothstep(0.3, 0.46, fbm(x / 12000 + 77, z / 12000 - 33, 2));
-  let h = Math.pow(0.25 + base * 0.6 + ridge * ridge * 0.5, 1.3) * 1500 * (0.2 + 0.8 * plains);
-  // A valley runs wherever a noise field crosses its midpoint, which traces long winding lines.
+  let h = 110 + 280 * base + 150 * ridge * ridge;
+  h = lerp(h, 70 + 230 * base + 40 * ridge, wood * 0.8);
+  // Mountains: sharp ridges, with the high ground piled toward the middle of the range.
+  h = lerp(h, 350 + 2500 * Math.pow(clamp(ridge * 0.8 + base * 0.55 - 0.2, 0, 1.3), 1.6) + 260 * fbm(wx / 1700 + 4, wz / 1700 - 6, 3), mtn);
+  // Tableland: nearly level on top, in two broad steps.
+  const top = 430 + 60 * fbm(wx / 3500 + 3, wz / 3500 + 8, 3) + 110 * smoothstep(0.48, 0.52, fbm(wx / 5000 - 40, wz / 5000 + 60, 2));
+  h = lerp(h, top, mesa);
+  // A valley runs wherever a noise field crosses its midpoint, which traces long winding lines. In open country they are
+  // broad; in the tableland the same lines, and a finer set of their own, are cut as narrow canyons with walls close to sheer.
   const c1 = Math.abs(fbm(wx / 7000 + 200, wz / 7000 - 90, 3) - 0.5) * 2;
   const c2 = Math.abs(fbm(wx / 3500 - 300, wz / 3500 + 140, 3) - 0.5) * 2;
-  const cut = Math.min(smoothstep(0.035, 0.17, c1), 0.45 + 0.55 * smoothstep(0.02, 0.1, c2));
-  const floor = 25 + h * 0.1;
+  const c3 = Math.abs(fbm(wx / 2300 + 700, wz / 2300 - 400, 3) - 0.5) * 2;
+  const open = Math.min(smoothstep(0.035, 0.17, c1), 0.45 + 0.55 * smoothstep(0.02, 0.1, c2));
+  const slots = Math.min(smoothstep(0.03, 0.06, c1), smoothstep(0.022, 0.05, c2), smoothstep(0.018, 0.04, c3));
+  const cut = lerp(open, slots, mesa), floor = lerp(25 + h * 0.1, 70, mesa);
   h = floor + (h - floor) * cut;
-  riverHere = c1 < 0.022;
+  // The gorge: a fixed meandering line, cut to a level floor that climbs slowly toward the mountains.
+  const gd = Math.abs(wx - (2400 + 1500 * Math.sin(wz / 3600 + 0.6) + 600 * Math.sin(wz / 1300 + 2))), gFloor = 14 + 110 * smoothstep(-2000, -14000, z);
+  if (h > gFloor) h = gFloor + (h - gFloor) * smoothstep(130, 520, gd);
+  riverHere = c1 < 0.022 || gd < 100; mesaHere = mesa; woodHere = wood;
+  // Shore: a long beach where the land shelves away, a cliff where it does not.
+  const cliff = Math.max(mesa, smoothstep(0.5, 0.62, fbm(x / 8000 + 300, z / 8000 + 100, 2)));
+  const mask = 1 - smoothstep(lerp(0.62, 0.86, cliff), lerp(0.97, 0.885, cliff), r);
+  h = Math.max(h, 150 * cliff * smoothstep(0.6, 0.8, r));
   const e = h * mask - (1 - mask) * 120;
   return e > 0 ? e : e * 0.5;
 }
@@ -205,12 +226,13 @@ const world = {};
   const P = geo.attributes.position, raws = new Float32Array(P.count);
   for (let i = 0; i < P.count; i++) {
     const raw = terrainFn(P.getX(i), P.getZ(i));
-    raws[i] = raw; HEIGHTS[i] = Math.max(0, raw); RIVER[i] = riverHere ? 1 : 0;
+    raws[i] = raw; HEIGHTS[i] = Math.max(0, raw); RIVER[i] = riverHere ? 1 : 0; MESA[i] = mesaHere; WOOD[i] = woodHere;
   }
   // Airfield: pick the flattest dry strip near the middle of the island, then level it and blend the edges.
   const HX = 5, HZ = 28, idx = (ix, iz) => iz * (N + 1) + ix;
   let best = null;
-  for (let cz = 90; cz <= N - 90; cz += 4) for (let cx = 90; cx <= N - 90; cx += 4) {
+  // Only the open country in the middle is searched, so the field always ends up a short hop from the gorge and the tableland.
+  for (let cz = 250; cz <= 370; cz += 2) for (let cx = 215; cx <= 300; cx += 2) {
     let lo = 1e9, hi = -1e9, sum = 0, n = 0;
     for (let iz = cz - HZ; iz <= cz + HZ; iz++) for (let ix = cx - HX; ix <= cx + HX; ix++) { const h = HEIGHTS[idx(ix, iz)]; lo = Math.min(lo, h); hi = Math.max(hi, h); sum += h; n++; }
     if (lo < 20 || sum / n > 600) continue;
@@ -246,10 +268,11 @@ const world = {};
     const v = vnoise(ix * 0.13, iz * 0.13);
     if (h <= 0) c.setHex(0xcfc48e).lerp(c2.setHex(0x0c2f55), clamp(-raws[i] / 12, 0, 1));   // seabed: sand shelving into deep water
     else if (h < 14) c.setHex(0xd9cf9a);
-    else if (h < 650) c.setHex(0x6f8f4c).lerp(c2.setHex(0x47703c), v).lerp(c2.setHex(0x8f8a55), smoothstep(0.55, 0.8, vnoise(ix * 0.05 + 9, iz * 0.05)) * 0.6);   // grass with drier patches
+    else if (h < 650) c.setHex(0x6f8f4c).lerp(c2.setHex(0x47703c), v).lerp(c2.setHex(0x8f8a55), smoothstep(0.55, 0.8, vnoise(ix * 0.05 + 9, iz * 0.05)) * 0.6)   // grass with drier patches
+      .lerp(c2.setHex(0x36582f), WOOD[i] * 0.7).lerp(c2.setHex(0xb09a62).lerp(c.clone().setHex(0x9c7f4e), v), MESA[i] * 0.85);   // forest floor; dry scrub on the tableland
     else if (h < 1350) c.setHex(0x4f7a40).lerp(c2.setHex(0x80785f), smoothstep(650, 1350, h));
     else c.setHex(0x8a8478).lerp(c2.setHex(0xf4f6fa), smoothstep(1500, 1750, h + v * 150));
-    if (h > 14 && slope > 0.6) c.lerp(c2.setHex(0x8f7f6a).lerp(c.clone().setHex(0x6b6258), v), smoothstep(0.6, 1.0, slope));   // cliffs
+    if (h > 14 && slope > 0.6) c.lerp(c2.setHex(0x8f7f6a).lerp(c.clone().setHex(0x6b6258), v).lerp(c.clone().setHex(0xa2552f), MESA[i] * (0.6 + 0.4 * Math.sin(h / 14))), smoothstep(0.6, 1.0, slope));   // cliffs: grey rock, banded red in the canyons
     if (RIVER[i] && h > 0 && slope < 0.35) c.setHex(0x3f8fc0);
     const tone = (0.86 + 0.28 * vnoise(ix * 0.9 + 40, iz * 0.9)) , sh = SHADE[i];
     // Shadowed ground keeps only skylight: darker and a little bluer.
@@ -282,13 +305,16 @@ const world = {};
   abyss.position.y = -201; scene.add(abyss);
 
   // Trees: oversized on purpose, they are the main low-level speed cue.
-  const NT = 90000, treeGeo = new THREE.ConeGeometry(9, 30, 4, 1, true); treeGeo.translate(0, 15, 0);
+  const NT = 110000, treeGeo = new THREE.ConeGeometry(9, 30, 4, 1, true); treeGeo.translate(0, 15, 0);
   const trees = new THREE.InstancedMesh(treeGeo, new THREE.MeshLambertMaterial({ flatShading: true }), NT);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new V3(), p = new V3();
   let placed = 0;
   for (let tries = 0; tries < NT * 12 && placed < NT; tries++) {
-    const x = (Math.random() - 0.5) * SIZE * 0.92, z = (Math.random() - 0.5) * SIZE * 0.92, h = groundAt(x, z);
-    if (h < 10 || h > 1000 || RIVER[Math.round((z + SIZE / 2) / CELL) * (N + 1) + Math.round((x + SIZE / 2) / CELL)] || fbm(x / 2600 + 9, z / 2600 + 3, 3) < 0.44) continue;
+    // Nearly half of the tries go into the south-west, which is what makes it a forest and not just more scattered woods.
+    const inWood = tries % 9 < 4, x = inWood ? -8500 + (Math.random() - 0.5) * 13000 : (Math.random() - 0.5) * SIZE * 0.92, z = inWood ? 7500 + (Math.random() - 0.5) * 13000 : (Math.random() - 0.5) * SIZE * 0.92, h = groundAt(x, z);
+    const gi = Math.round((z + SIZE / 2) / CELL) * (N + 1) + Math.round((x + SIZE / 2) / CELL);
+    if (h < 10 || h > 1000 || RIVER[gi]) continue;
+    if (inWood ? WOOD[gi] < 0.25 : fbm(x / 2600 + 9, z / 2600 + 3, 3) < 0.44 || Math.random() < MESA[gi] * 0.9) continue;
     if (Math.abs(groundAt(x + 30, z) - h) + Math.abs(groundAt(x, z + 30) - h) > 30) continue;   // not on cliffs
     if (Math.abs(x - AIRFIELD.x) < 800 && Math.abs(z - AIRFIELD.z) < 2600) continue;
     const k = 0.7 + Math.random() * 0.8;
@@ -1568,7 +1594,7 @@ const MISSIONS = [
       const fw = player.fwd(_m1), at = _m2.copy(player.pos).addScaledVector(fw, 1500); at.y = Math.max(at.y, groundAt(at.x, at.z) + 900);
       // He starts flying away, so the fight opens on his tail and it is his evading that has to be beaten.
       m.e = spawnEnemy(PLANES.hawk, at, new V3().copy(at).addScaledVector(fw, 1000), 0.9, { tricks: true, evader: true, nerve: 0.9, boomer: false });
-      m.e.ammo = 0; m.objective = 'Shoot down the bandit';
+      m.e.ammo = 0; m.e.ai.state = 'break'; m.e.ai.stateT = 5; m.e.ai.flipT = 2; m.objective = 'Shoot down the bandit';
     },
     update(m) { if (!m.e.alive) missionEnd(m, true, 'Bandit down.'); },
   },
@@ -2525,7 +2551,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Test hooks: lets the sim be stepped without rendering.
-window.sim = { kill, particles, TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
+window.sim = { THREE, kill, particles, TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
 </script>
 </body>
 </html>
