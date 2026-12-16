@@ -38,7 +38,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · canyon pace</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · canyon chase</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1628,40 +1628,54 @@ function ridePath(ac, path, m, stick, isLead) {
     a.ctrl.pitch = clamp((a.acc.length() / 9.81) / 4, 0, 1); a.ctrl.roll = 0; a.ctrl.yaw = 0; a.ctrl.throttle = 0.7;
   };
 }
-// The canyon leader's path: the canyon line re-made as a display path, with two climbs up out of the canyon added to it and a
-// barrel roll over the top of the first. The second is where the ambush comes. Also marks the sharper bends, to be called early.
+// The canyon leader's path: the canyon line re-made as a display path, with one long climb up out of the canyon where its near
+// walls are lowest, a barrel roll over the top, and a dive back in. Also marks the sharper bends, and makes the two paths the
+// bandits take: the same canyon flown the other way, from near its far end back toward the airfield.
 function canyonPath(ac, route) {
   const fw = ac.vel.clone().normalize();
   let k = 0; while (k < route.length - 2 && (hdist(ac.pos, route[k]) < 700 || (route[k].x - ac.pos.x) * fw.x + (route[k].z - ac.pos.z) * fw.z < 0)) k++;
   const line = makeLine([ac.pos.clone(), ac.pos.clone().addScaledVector(fw, 250), ...route.slice(k).map(q => q.clone())], ac.spec);
-  const n = Math.floor(line.L / PATH_DS), P = [], cues = [];
-  for (let j = 0; j <= n; j++) { const x = Math.min(line.N - 1e-3, j * PATH_DS / line.ds), i = x | 0; P.push(new V3().lerpVectors(line.P[i], line.P[i + 1], x - i)); }
-  // Up 140 m over 1100 m and down again the same: any quicker and the push over the top would lift the pilot out of his seat.
-  const H = 140, RISE = 110, i1 = Math.round(n * 0.22), top1 = 110, i2 = Math.min(i1 + 2 * RISE + top1 + 220, n - RISE - 250);
-  const hump = (i, i0, top) => smoothstep(i0, i0 + RISE, i) * (1 - smoothstep(i0 + RISE + top, i0 + 2 * RISE + top, i));
-  // Along the canyon floor he also flies 25 m higher than the line's bare minimum, to leave room under him for a wingman who cuts a corner.
-  for (let i = 0; i <= n; i++) P[i].y += H * Math.max(hump(i, i1, top1), hump(i, i2, 400)) + 25 * smoothstep(60, 200, i);
+  const n = Math.floor(line.L / PATH_DS), P = [], cues = [], D = PATH_DS, T = new V3(), R = new V3(), U = new V3();
+  // He flies 25 m higher than the line's bare minimum, to leave room under him for a wingman who cuts a corner.
+  for (let j = 0; j <= n; j++) { const x = Math.min(line.N - 1e-3, j * D / line.ds), i = x | 0; P.push(new V3().lerpVectors(line.P[i], line.P[i + 1], x - i)); P[j].y += 25 * smoothstep(60, 200, j); }
   smoothPath(P, 6);
-  const T = new V3(), R = new V3(), U = new V3(), r0 = i1 + RISE + 25, rn = 80;
-  const roll = []; for (let j = 1; j < rn; j++) { const i = r0 + j, t = j / rn, ph = 2 * Math.PI * t * t * (3 - 2 * t);
+  const base = P.map(v => v.clone());
+  // How far the ground within 300 m either side stands above the path: the near walls. The mountains further back are far too high to climb over.
+  const wall = P.map((q, i) => { T.subVectors(P[Math.min(n, i + 1)], P[Math.max(0, i - 1)]).setY(0).normalize(); let top = 0;
+    for (const sg of [-1, 1]) for (let d = 60; d <= 300; d += 60) top = Math.max(top, groundAt(q.x - T.z * d * sg, q.z + T.x * d * sg) - q.y); return top; });
+  const TOP = 110; let t0 = Math.round(n * 0.55), need = 1e9;
+  for (let i = Math.round(n * 0.45); i < n * 0.7; i += 5) { let w = 0; for (let j = i; j < i + TOP; j++) w = Math.max(w, wall[j]); if (w < need) { need = w; t0 = i; } }
+  // The climb is as long as it has to be for the push over the top not to lift the pilot out of his seat.
+  const H = clamp(need + 60, 150, 420), RISE = Math.round(Math.sqrt(6 * H * 110 * 110 / 7) / D), i1 = t0 - RISE;
+  for (let i = 0; i <= n; i++) P[i].y += H * smoothstep(i1, t0, i) * (1 - smoothstep(t0 + TOP, t0 + TOP + RISE, i));
+  smoothPath(P, 6);
+  const r0 = t0 + 15, rn = 80, roll = [];
+  for (let j = 1; j < rn; j++) { const i = r0 + j, t = j / rn, ph = 2 * Math.PI * t * t * (3 - 2 * t);
     T.subVectors(P[i + 1], P[i - 1]).normalize(); R.crossVectors(T, UP).normalize(); U.crossVectors(R, T);
     roll.push(new V3().addScaledVector(U, 20 * (1 - Math.cos(ph))).addScaledVector(R, 20 * Math.sin(ph))); }
   roll.forEach((o, j) => P[r0 + 1 + j].add(o));
   smoothPath(P, 2);
-  const K = pathCurv(P), D = PATH_DS;
+  const K = pathCurv(P);
   // No words in the canyon (the owner did not want them): only arrows for what the leader is about to do.
-  cues.push({ s0: i1 * D, s1: (i1 + 60) * D, label: '', arrow: 'up' }, { s0: r0 * D, s1: (r0 + rn) * D, label: '', arrow: 'rollL' },
-    { s0: (i1 + RISE + top1) * D, s1: (i1 + RISE + top1 + 60) * D, label: '', arrow: 'down' }, { s0: i2 * D, s1: (i2 + 60) * D, label: '', arrow: 'up' });
-  // Bends tighter than a 650 m radius get an arrow and no words.
+  cues.push({ s0: i1 * D, s1: (i1 + 60) * D, label: '', arrow: 'up' }, { s0: r0 * D, s1: (r0 + rn) * D, label: '', arrow: 'rollL' }, { s0: (t0 + TOP) * D, s1: (t0 + TOP + 60) * D, label: '', arrow: 'down' });
+  // Bends tighter than a 650 m radius get an arrow too.
   let run = null; const named = cues.slice();
-  for (let i = 150; i < Math.min(n, i2 + RISE); i++) {
+  for (let i = 150; i < n - 20; i++) {
     T.subVectors(P[i + 1], P[i - 1]).normalize(); R.crossVectors(T, UP).normalize(); const kh = K[i].dot(R), sg = Math.abs(kh) > 1 / 650 ? Math.sign(kh) : 0;
     if (run && (sg === run.sg || !sg && i - run.end < 12)) { if (sg) run.end = i; continue; }
     if (run && run.end - run.i0 > 10 && !named.some(c => run.i0 * D < c.s1 && run.end * D > c.s0)) cues.push({ s0: run.i0 * D, s1: run.end * D, label: '', arrow: run.sg > 0 ? 'right' : 'left' });
     run = sg ? { i0: i, end: i, sg } : null;
   }
   cues.sort((a, b) => a.s0 - b.s0);
-  return { P, K, cues, sAmb: (i2 + RISE + 20) * D, L: n * D };
+  // The bandits: they come up the canyon head-on, 30 m above the leader's line and off to one side so that their fire and they
+  // themselves pass clear of the player, then run back down it weaving, the second in trail of the first.
+  const iB = n - 30, iEnd = 60, band = [0, 1].map(b => {
+    const Q = []; for (let j = 0; j <= iB - iEnd; j++) { const i = iB - Math.max(0, j - b * 16), q = base[i].clone(), wv = smoothstep(230, 330, j);
+      T.subVectors(base[Math.max(0, i - 1)], base[Math.min(n, i + 1)]).setY(0).normalize(); R.set(-T.z, 0, T.x);
+      q.addScaledVector(R, (b ? 34 : -30) * (1 - wv) + wv * 38 * Math.sin(j / 12.5 + b * 2.4)); q.y += 30 * (1 - wv) + wv * 10 * Math.sin(j / 19 + b * 2);
+      Q.push(q); }
+    smoothPath(Q, 4); return { P: Q, K: pathCurv(Q) }; });
+  return { P, K, cues, band, sAmb: (iB - 200) * D, L: n * D, bandL: (iB - iEnd) * D, climb: [i1 * D, H] };
 }
 // The next called move, if it is near: named moves are called 4.5 s early, wordless arrows 3 s.
 function nextCue(cues, s, sv) {
@@ -1721,7 +1735,7 @@ const MISSIONS = [
   },
   {
     id: 'canyon', group: 'mission', name: 'Canyon run', plane: 'spitfire', start: 'runway',
-    brief: 'Take off behind your leader and stay on his tail: down into the canyon, up and over the top with a roll, and back in. Keep your eyes open.',
+    brief: 'Take off behind your leader and stay on his tail: along the canyon, up out of it and over the top with a roll, and back in. Keep your eyes open.',
     setup(m) {
       // Both start well down the runway, with just enough left to get off, so the edge of the plateau comes seconds after the wheels leave the ground.
       player.pos.z -= 2000;
@@ -1757,36 +1771,40 @@ const MISSIONS = [
         m.err.y = Math.max(-4, m.err.y); if (gap > 300 || p.onGround) m.err.set(0, 0, 0);
         m.lean.lerp(m.err, Math.min(1, dt * 1.6));
         m.cue = gap < 600 ? nextCue(m.path.cues, m.s, m.sv) : null;
-        // The second time over the top, two bandits come down from behind and above. Nothing is said: the first the player knows of it is the leader burning.
-        if (!m.bandits.length && (m.s > m.path.sAmb && gap < 500 && !p.onGround || m.s > m.path.sAmb + 1200)) {
+        // Near the far end of the canyon two bandits come up it head-on. Nothing is said and nothing is marked on the HUD: the
+        // first the player knows of it is tracer overhead and the leader burning.
+        if (!m.bandits.length && m.s > m.path.sAmb) {
+          m.bc = { s: 0, sv: 105, lean: new V3(), done: false };
           for (let k = 0; k < 2; k++) {
-            const e = spawnEnemy(PLANES.spitfire, _m1.copy(f.pos).addScaledVector(f.fwd(_m2), -520).setY(f.pos.y + 180), f.pos, 1, { drone: true, tricks: true });
-            let t = 0; const last = e.pos.clone(), fw = new V3(), rt = new V3(), bq = new THREE.Quaternion();
-            e.rail = (a, h) => {
-              if (!f.alive) { a.rail = null; return; }
-              t += h; f.fwd(fw); rt.crossVectors(fw, UP).normalize(); last.copy(a.pos);
-              a.pos.copy(f.pos).addScaledVector(fw, -Math.max(150, 520 - 80 * t) - k * 90).addScaledVector(rt, k ? 70 : -60); a.pos.y += 55 + 150 * Math.max(0, 1 - t / 4) + k * 15;   // well off to the side and above: their fire has to pass clear of the player on its way to the leader
-              if (t > h * 1.5) a.vel.subVectors(a.pos, last).multiplyScalar(1 / h); else a.vel.copy(f.vel);
-              a.speed = a.vel.length(); a.onGround = false; a.angVel.set(0, 0, 0);
-              a.quat.slerp(bq.setFromRotationMatrix(_m4.lookAt(a.pos, f.pos, UP)), Math.min(1, h * 6));
-              a.ctrl.fire = t > 2.7; a.ctrl.throttle = 1; a.ctrl.pitch = 0; a.ctrl.roll = 0;
-              if (k === 0 && t > 4.1) { f.hp = 0; kill(f); }
-            };
-            m.bandits.push(e);
+            const e = spawnEnemy(PLANES.spitfire, m.path.band[k].P[0], m.path.band[k].P[5], 1, { drone: true });
+            e.hidden = true; ridePath(e, m.path.band[k], m.bc, 0, false); m.bandits.push(e);
           }
         }
-        if (m.bandits.length && !f.alive) {
-          m.phase = 'fight'; m.fightT = 0; m.cue = null;
-          // They carry on over the top of the player and out in front before they turn to fight, which gives him the first shot.
-          for (const e of m.bandits) { e.rail = null; e.ctrl.fire = false; e.vel.copy(f.vel).setY(0).setLength(Math.min(150, f.speed + 50)); e.speed = e.vel.length(); e.quat.setFromRotationMatrix(_m4.lookAt(ORIGIN, e.vel, UP)); }
-          say('Leader is down! Bandits, right on top of you!', 5);
+        if (m.bandits.length) {
+          const b0 = m.bandits[0], d = b0.pos.distanceTo(f.pos);
+          for (const e of m.bandits) e.ctrl.fire = f.alive && d < 700;
+          // The leader always goes down: that is the story, so it is done by the clock as they meet and not by their aim.
+          if (f.alive && d < 230) { f.hp = 0; kill(f); }
+          if (!f.alive) {
+            m.phase = 'chase'; m.cue = null;
+            for (const e of m.bandits) { e.ctrl.fire = false; e.hidden = false; }
+            say('Leader is down! Two bandits, running back down the canyon. Turn round and get them!', 6);
+          }
         }
       } else {
-        m.fightT += dt;
-        if (m.fightT > 2.5) for (const e of m.bandits) e.ai.drone = false;
         const left = m.bandits.filter((e) => e.alive).length;
-        m.objective = left === 2 ? 'Shoot down both bandits' : 'One left';
-        if (left === 0) missionEnd(m, true, 'Both bandits down.');
+        m.objective = left === 2 ? 'Turn round: shoot down both bandits before they are out of the canyon' : 'One left: do not let him get away';
+        m.progress = 1 - clamp(m.bc.s / m.path.bandL, 0, 1);
+        if (m.away) return missionEnd(m, false, 'a bandit got away down the canyon');
+        if (left === 0) return missionEnd(m, true, 'Both bandits down.');
+      }
+      // The bandits share one clock down their path. Running away they are rubber-banded to the player: slow while he is far
+      // behind (he has to turn round first), quicker as he closes, so the chase lasts the length of the canyon.
+      if (m.bandits.length && !m.away) {
+        const c = m.bc, e = m.bandits.find((q) => q.alive), cr = PLANES.spitfire.cruise;
+        const want = m.phase !== 'chase' || !e ? 105 : clamp(p.speed - (e.pos.distanceTo(p.pos) - 330) * 0.08, cr * 0.62, cr * 1.12);
+        c.sv += clamp(want - c.sv, -22 * dt, 22 * dt); c.s += c.sv * dt;
+        if (c.s > m.path.bandL - 150) { m.away = true; c.done = true; for (const q of m.bandits) if (q.alive) { q.gone = true; q.alive = false; q.mesh.visible = false; } }
       }
     },
   },
@@ -2481,7 +2499,7 @@ function drawHUD() {
     // Gun cross (where the nose points) and flight path marker (where the jet is actually going).
     // The cross is placed at the nearest enemy's range, so that from the chase camera it lines up with the sight ring.
     let nearest = null, nd = 1e9;
-    for (const e of enemies) if (e.alive) { const d = e.pos.distanceTo(p.pos); if (d < nd) { nd = d; nearest = e; } }
+    for (const e of enemies) if (e.alive && !e.hidden) { const d = e.pos.distanceTo(p.pos); if (d < nd) { nd = d; nearest = e; } }
     const bs = proj(_b.copy(fwd).multiplyScalar(nd < 1500 ? nd : 3000).add(p.pos));
     if (bs.ok) {
       hud.beginPath();
@@ -2498,7 +2516,7 @@ function drawHUD() {
 
     // Enemies: box + range, lead marker inside gun range, edge arrow when off screen.
     for (const e of enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.hidden) continue;   // hidden: not yet seen, so no box and no edge arrow
       const d = e.pos.distanceTo(p.pos), s = proj(e.pos);
       const on = s.ok && s.x > 20 && s.x < W - 20 && s.y > 20 && s.y < HH - 20;
       hud.strokeStyle = '#ff6a5a';
