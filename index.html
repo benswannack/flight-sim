@@ -38,7 +38,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · canyon tricks</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · canyon pace</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1649,8 +1649,9 @@ function canyonPath(ac, route) {
   roll.forEach((o, j) => P[r0 + 1 + j].add(o));
   smoothPath(P, 2);
   const K = pathCurv(P), D = PATH_DS;
-  cues.push({ s0: i1 * D, s1: (i1 + 60) * D, label: 'UP AND OVER', arrow: 'up' }, { s0: r0 * D, s1: (r0 + rn) * D, label: 'BARREL ROLL LEFT', arrow: 'rollL' },
-    { s0: (i1 + RISE + top1) * D, s1: (i1 + RISE + top1 + 60) * D, label: 'BACK DOWN', arrow: 'down' }, { s0: i2 * D, s1: (i2 + 60) * D, label: 'UP AND OVER', arrow: 'up' });
+  // No words in the canyon (the owner did not want them): only arrows for what the leader is about to do.
+  cues.push({ s0: i1 * D, s1: (i1 + 60) * D, label: '', arrow: 'up' }, { s0: r0 * D, s1: (r0 + rn) * D, label: '', arrow: 'rollL' },
+    { s0: (i1 + RISE + top1) * D, s1: (i1 + RISE + top1 + 60) * D, label: '', arrow: 'down' }, { s0: i2 * D, s1: (i2 + 60) * D, label: '', arrow: 'up' });
   // Bends tighter than a 650 m radius get an arrow and no words.
   let run = null; const named = cues.slice();
   for (let i = 150; i < Math.min(n, i2 + RISE); i++) {
@@ -1662,9 +1663,9 @@ function canyonPath(ac, route) {
   cues.sort((a, b) => a.s0 - b.s0);
   return { P, K, cues, sAmb: (i2 + RISE + 20) * D, L: n * D };
 }
-// The next called move, if it is near: named moves are called 4.5 s early, plain bends 2.5 s.
+// The next called move, if it is near: named moves are called 4.5 s early, wordless arrows 3 s.
 function nextCue(cues, s, sv) {
-  for (const c of cues) if (c.s1 > s) { const t = (c.s0 - s) / Math.max(40, sv); return t < (c.label ? 4.5 : 2.5) ? { label: c.label, arrow: c.arrow, t } : null; }
+  for (const c of cues) if (c.s1 > s) { const t = (c.s0 - s) / Math.max(40, sv); return t < (c.label ? 4.5 : 3) ? { label: c.label, arrow: c.arrow, t } : null; }
   return null;
 }
 function leaderOnRunway(spec) {
@@ -1729,13 +1730,9 @@ const MISSIONS = [
       m.f = f; m.phase = 'takeoff'; m.rollT = 1; m.lostT = 0; m.bandits = []; m.cue = null;
       m.s = 0; m.sv = 0; m.ahead = 0; m.along = 0; m.lean = new V3(); m.err = new V3(); m.spot = new V3(); m.slot = [0, -3, 55];
       // As in the display, the leader flies at the player's speed and waits when the player drops back, so the work is in the steering.
-      // He still eases off for a bend that could not be flown at the player's speed, as a real leader would: about 4 g at most.
-      m.pace = () => {
-        if (player.onGround || m.gap > 1500) return 58;
-        let kMax = 0; const K = m.path.K, i0 = Math.round(m.s / PATH_DS);
-        for (let i = i0; i < Math.min(K.length, i0 + 25); i++) kMax = Math.max(kMax, K[i].length());
-        return Math.min(clamp(m.along + m.ahead * 0.6, 45, 150), Math.max(75, Math.sqrt(38 / Math.max(kMax, 1e-4))));
-      };
+      // No slowing for bends: a leader slower than the player, for whatever reason, gets rammed (the owner did exactly that). And
+      // while the player closes from behind he is never more than 25 m/s slower, so the catch-up ends gently.
+      m.pace = () => player.onGround || m.gap > 1500 ? 58 : clamp(m.along + clamp(m.ahead * 0.6, -25, 40), 45, 150);
       f.auto = (ac, dt) => {
         if (m.phase !== 'takeoff') return;
         if ((m.rollT -= dt) > 0) { ac.ctrl.throttle = 0; ac.ctrl.brake = 1; }
@@ -2344,7 +2341,7 @@ function simulate(dt) {
     for (const sx of [-player.spec.span / 2, player.spec.span / 2]) puff(_pp.set(sx, 0, 1).applyQuaternion(player.quat).add(player.pos), _pv.copy(player.vel).multiplyScalar(0.05), 0.5, 1.2, 3, 1, 1, 1, 0.35);
   }
   for (const e of [...enemies, ...friends]) {
-    if (!e.gone && !e.ghost && !player.gone && e.pos.distanceToSquared(player.pos) < (e.noTag ? 36 : 100)) { destroy(e); destroy(player); }
+    if (!e.gone && !e.ghost && !player.gone && e.pos.distanceToSquared(player.pos) < (e.noTag || e.friendly ? 36 : 100)) { destroy(e); destroy(player); }
   }
   updateBullets(dt, all); updateStores(dt, all); updateLock(dt);
 
