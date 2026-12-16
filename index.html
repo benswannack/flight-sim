@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · five more planes</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · bomber pull-out fix</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1165,7 +1165,7 @@ class Aircraft {
     const st = this.spec.stores; this.msl = this.isPlayer ? st.n : st.type === 'ir' && !this.friendly ? 2 : 0; this.flares = this.isPlayer ? this.spec.flares : Math.min(8, this.spec.flares);
     this.mslCd = 0; this.flareCd = 0; this.lockT = 0; this.lockTgt = null; this.inbound = null;
     this.alive = true; this.dying = false; this.gone = false; this.deadT = 0;
-    this.alpha = 0; this.g = 1; this.speed = 0; this.mach = 0; this.smokeT = 0;
+    this.alpha = 0; this.g = 1; this.gSm = 1; this.speed = 0; this.mach = 0; this.smokeT = 0;
     this.stick.pitch = this.stick.roll = this.stick.yaw = 0;
     this.sweep = 0; this.sweepWant = 0;   // swing wings: 0 spread, 1 fully back
     this.gearDown = false; this.gear = 0; this.onGround = false; this.gearFail = false; this.contact = [false, false, false];
@@ -1261,14 +1261,19 @@ class Aircraft {
     // Pulling asks for a load factor. The nose is allowed to move faster than that g's steady turn rate
     // while g is still building, which gives the pull its initial bite without raising the g limit.
     const gCmd = 1 + s.pitch * (lim.g - 1);
-    let qCmd = s.pitch > 0 ? Math.min(lim.pitchRate, ((gCmd - 1) * GRAV) / V + Math.max(0, PITCH_LEAD * TUNE.pitchSnap * (gCmd - this.g))) : s.pitch * 0.25;
+    // Swinging a bomber's nose takes a tail force worth several g on its own (big inertia on a short arm), and that
+    // force shows up in the g reading at once and with the wrong sign: nose-down tail means more g. Fed straight into
+    // the g limiter and the lead term below, it made a pull-out hunt between 0.3 and 5 g three times a second. So a
+    // slow-pitching type steers on a smoothed g reading, and its loop is gentler; fighters use the raw one as before.
+    const slow = Math.min(1, lim.pitchRate / 0.45), gNow = slow < 1 ? (this.gSm += (this.g - this.gSm) * Math.min(1, dt * 3)) : this.g;
+    let qCmd = s.pitch > 0 ? Math.min(lim.pitchRate, ((gCmd - 1) * GRAV) / V + Math.max(0, PITCH_LEAD * TUNE.pitchSnap * (gCmd - gNow))) : s.pitch * 0.25;
     // Hands-off, the wing carries 1 g and no more. In a bank that is not enough to hold the nose up, so the
     // turn sinks until you pull, instead of the controls quietly flying a level turn for you.
     this.up(_ax); const upY = _ax.y; this.fwd(_ax);
     const cosBank = clamp(upY / Math.max(0.3, Math.sqrt(1 - _ax.y * _ax.y)), -0.2, 1);
     if (!this.onGround) qCmd += TUNE.sink * (1 - cosBank) * GRAV / V;
     // Soft limits: angle of attack sits just short of the stall, load factor at the airframe limit.
-    qCmd -= Math.max(0, this.alpha - sp.alphaLim) * AOA_GAIN + Math.max(0, this.g - lim.g) * 0.25;
+    qCmd -= Math.max(0, this.alpha - sp.alphaLim) * AOA_GAIN + Math.max(0, gNow - lim.g) * 0.25;
     qCmd = clamp(qCmd + Math.max(0, -0.14 - this.alpha) * 8, -1.2, 1.2);
     if (this.gear > 0.99 && !this.onGround && this.pos.y + sp.gear.main[1] - groundAt(this.pos.x, this.pos.z) < 40) {
       // Low with the gear down: cap the nose-up attitude, so an over-eager flare cannot balloon into a stall.
