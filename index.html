@@ -38,7 +38,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · canyon chase</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · route recorder</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -55,6 +55,7 @@
     <tr><td>A / D &nbsp;or&nbsp; ← / →</td><td>roll</td></tr>
     <tr><td>Q / E</td><td>rudder</td></tr>
     <tr><td>Shift / Z</td><td>throttle up / down; hold Shift past 100% for afterburner</td></tr>
+    <tr><td>R / K</td><td>record a route for the canyon mission / mark where the bandits come (Shift+R clears it)</td></tr>
     <tr><td>B</td><td>airbrake, and wheel brakes on the ground (hold)</td></tr>
     <tr><td>G</td><td>landing gear and flaps</td></tr>
     <tr><td>Space</td><td>guns</td></tr>
@@ -1334,6 +1335,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyG') toggleGear();
   if (e.code === 'KeyP' && game.state !== 'menu') game.paused = !game.paused;
   if (e.code === 'KeyM') sound.muted = !sound.muted;
+  if (e.code === 'KeyR' && e.shiftKey && !rec.on) { try { localStorage.removeItem(ROUTE_KEY); } catch (err) {} say('Saved route cleared: the canyon mission is back to its built-in route.', 4); }
+  else if (e.code === 'KeyR' && game.state === 'play') recToggle();
+  if (e.code === 'KeyK' && rec.on) { rec.mark = rec.pts.length; say('Marked: the bandits will meet the leader here', 3); }
   if (e.code === 'KeyN' && game.state !== 'menu') { game.state = 'menu'; game.paused = false; buildMissionList(); startEl.style.display = 'flex'; }
   if (e.code === 'Enter' && game.state !== 'menu') {
     game.paused = false;
@@ -1612,26 +1616,59 @@ function displayPlan() {
 // Flies an aircraft along a display path. All of them share one clock, m.s, which the leader moves on at the player's pace.
 // The attitude is the one a real aircraft would need: nose along the path, wings square to the lift the path calls for.
 function ridePath(ac, path, m, stick, isLead) {
-  const { P, K } = path, N = P.length - 1, T = new V3(), U = new V3(0, 1, 0), R = new V3(), a0 = new V3(), q = new THREE.Quaternion(), mat = new THREE.Matrix4();
+  const { P, K, Q } = path, N = P.length - 1, T = new V3(), U = new V3(0, 1, 0), R = new V3(), a0 = new V3(), q = new THREE.Quaternion(), mat = new THREE.Matrix4();
   const at = (arr, s, out) => { const x = clamp(s / PATH_DS, 0, N - 1e-3), i = x | 0; return out.lerpVectors(arr[i], arr[i + 1], x - i); };
   ac.rail = (a, dt) => {
     if (isLead) { m.sv += clamp(m.pace() - m.sv, -22 * dt, 22 * dt); m.s += m.sv * dt; if (m.s >= N * PATH_DS - 100) m.done = true; }
     if (m.done) { a.rail = null; a.ctrl.roll = 0; a.ctrl.pitch = 0.05; a.ctrl.throttle = 0.8; return; }
     at(P, m.s, a.pos); at(P, m.s + 6, T).sub(at(P, m.s - 6, a0)); const v = m.sv * T.length() / Math.min(12, m.s + 6); T.normalize();
     a.pos.addScaledVector(m.lean, typeof stick === 'function' ? stick(m.s / PATH_DS) : stick);
+    if (isLead && m.join) a.pos.add(m.join);   // the gap left where he joined the path, closed gradually by the mission
     at(K, m.s + m.sv * 0.45, a0).multiplyScalar(v * v); a.acc.copy(a0); a0.y += 9.81; a0.addScaledVector(T, -a0.dot(T));
     // Close to zero g there is no lift to square the wings to, so they stay as they were.
     if (a0.lengthSq() > 25) U.copy(a0).normalize(); else U.addScaledVector(T, -U.dot(T)).normalize();
     R.crossVectors(T, U).normalize(); a0.crossVectors(R, T);
-    a.quat.slerp(q.setFromRotationMatrix(mat.makeBasis(R, a0, _m2.copy(T).negate())), Math.min(1, dt * 3.5));
+    if (Q) { const x = clamp(m.s / PATH_DS, 0, N - 1e-3), i = x | 0; a.quat.slerp(q.copy(Q[i]).slerp(Q[i + 1], x - i), Math.min(1, dt * 6)); }   // a recorded route is flown as it was flown
+    else a.quat.slerp(q.setFromRotationMatrix(mat.makeBasis(R, a0, _m2.copy(T).negate())), Math.min(1, dt * 3.5));
     a.vel.copy(T).multiplyScalar(v); a.speed = v; a.onGround = false; a.angVel.set(0, 0, 0);
     a.ctrl.pitch = clamp((a.acc.length() / 9.81) / 4, 0, 1); a.ctrl.roll = 0; a.ctrl.yaw = 0; a.ctrl.throttle = 0.7;
   };
+}
+// Bends tighter than a 650 m radius get an arrow, unless a named move already covers them.
+function bendCues(P, K, from, to, cues) {
+  const T = new V3(), R = new V3(), D = PATH_DS, named = cues.slice(); let run = null;
+  for (let i = from; i < to; i++) {
+    T.subVectors(P[i + 1], P[i - 1]).normalize(); R.crossVectors(T, UP).normalize(); const kh = K[i].dot(R), sg = Math.abs(kh) > 1 / 650 ? Math.sign(kh) : 0;
+    if (run && (sg === run.sg || !sg && i - run.end < 12)) { if (sg) run.end = i; continue; }
+    if (run && run.end - run.i0 > 10 && !named.some(c => run.i0 * D < c.s1 && run.end * D > c.s0)) cues.push({ s0: run.i0 * D, s1: run.end * D, label: '', arrow: run.sg > 0 ? 'right' : 'left' });
+    run = sg ? { i0: i, end: i, sg } : null;
+  }
+  return cues.sort((a, b) => a.s0 - b.s0);
+}
+// The bandits' two paths: a path flown the other way from point iB back to iEnd. They come head-on, 30 m above the leader's line
+// and off to one side so that their fire and they themselves pass clear of the player, then run on weaving, the second in trail.
+function banditPaths(base, iB, iEnd) {
+  const T = new V3(), R = new V3(), n = base.length - 1;
+  return [0, 1].map(b => {
+    const Q = []; for (let j = 0; j <= iB - iEnd; j++) { const i = iB - Math.max(0, j - b * 16), q = base[i].clone(), wv = smoothstep(230, 330, j);
+      T.subVectors(base[Math.max(0, i - 1)], base[Math.min(n, i + 1)]).setY(0).normalize(); R.set(-T.z, 0, T.x);
+      q.addScaledVector(R, (b ? 34 : -30) * (1 - wv) + wv * 38 * Math.sin(j / 12.5 + b * 2.4)); q.y += 30 * (1 - wv) + wv * 10 * Math.sin(j / 19 + b * 2);
+      Q.push(q); }
+    smoothPath(Q, 4); return { P: Q, K: pathCurv(Q) }; });
 }
 // The canyon leader's path: the canyon line re-made as a display path, with one long climb up out of the canyon where its near
 // walls are lowest, a barrel roll over the top, and a dive back in. Also marks the sharper bends, and makes the two paths the
 // bandits take: the same canyon flown the other way, from near its far end back toward the airfield.
 function canyonPath(ac, route) {
+  const saved = loadRoute();
+  if (saved) {
+    // The owner's own route. The leader joins it at the nearest point ahead of him; the bandits meet him at the mark (or, with
+    // no mark or too little route after it, 2.6 km before the end) and run back along it.
+    const { P, Q } = saved, n = P.length - 1, K = pathCurv(P), D = PATH_DS; let i0 = 0, bd = 1e12;
+    for (let i = 0; i < Math.min(n, 400); i++) { const d = P[i].distanceToSquared(ac.pos); if (d < bd) { bd = d; i0 = i; } }
+    const iA = saved.iMark > i0 + 300 && saved.iMark < n - 230 ? saved.iMark - 100 : n - 260, iB = Math.min(n - 5, iA + 210);
+    return { P, K, Q, cues: bendCues(P, K, i0 + 50, n - 20, []), band: banditPaths(P, iB, Math.min(n - 400, i0 + 60)), sAmb: (iB - 200) * D, L: n * D, bandL: (iB - Math.min(n - 400, i0 + 60)) * D, climb: [0, 0], start: i0 * D };
+  }
   const fw = ac.vel.clone().normalize();
   let k = 0; while (k < route.length - 2 && (hdist(ac.pos, route[k]) < 700 || (route[k].x - ac.pos.x) * fw.x + (route[k].z - ac.pos.z) * fw.z < 0)) k++;
   const line = makeLine([ac.pos.clone(), ac.pos.clone().addScaledVector(fw, 250), ...route.slice(k).map(q => q.clone())], ac.spec);
@@ -1658,23 +1695,8 @@ function canyonPath(ac, route) {
   const K = pathCurv(P);
   // No words in the canyon (the owner did not want them): only arrows for what the leader is about to do.
   cues.push({ s0: i1 * D, s1: (i1 + 60) * D, label: '', arrow: 'up' }, { s0: r0 * D, s1: (r0 + rn) * D, label: '', arrow: 'rollL' }, { s0: (t0 + TOP) * D, s1: (t0 + TOP + 60) * D, label: '', arrow: 'down' });
-  // Bends tighter than a 650 m radius get an arrow too.
-  let run = null; const named = cues.slice();
-  for (let i = 150; i < n - 20; i++) {
-    T.subVectors(P[i + 1], P[i - 1]).normalize(); R.crossVectors(T, UP).normalize(); const kh = K[i].dot(R), sg = Math.abs(kh) > 1 / 650 ? Math.sign(kh) : 0;
-    if (run && (sg === run.sg || !sg && i - run.end < 12)) { if (sg) run.end = i; continue; }
-    if (run && run.end - run.i0 > 10 && !named.some(c => run.i0 * D < c.s1 && run.end * D > c.s0)) cues.push({ s0: run.i0 * D, s1: run.end * D, label: '', arrow: run.sg > 0 ? 'right' : 'left' });
-    run = sg ? { i0: i, end: i, sg } : null;
-  }
-  cues.sort((a, b) => a.s0 - b.s0);
-  // The bandits: they come up the canyon head-on, 30 m above the leader's line and off to one side so that their fire and they
-  // themselves pass clear of the player, then run back down it weaving, the second in trail of the first.
-  const iB = n - 30, iEnd = 60, band = [0, 1].map(b => {
-    const Q = []; for (let j = 0; j <= iB - iEnd; j++) { const i = iB - Math.max(0, j - b * 16), q = base[i].clone(), wv = smoothstep(230, 330, j);
-      T.subVectors(base[Math.max(0, i - 1)], base[Math.min(n, i + 1)]).setY(0).normalize(); R.set(-T.z, 0, T.x);
-      q.addScaledVector(R, (b ? 34 : -30) * (1 - wv) + wv * 38 * Math.sin(j / 12.5 + b * 2.4)); q.y += 30 * (1 - wv) + wv * 10 * Math.sin(j / 19 + b * 2);
-      Q.push(q); }
-    smoothPath(Q, 4); return { P: Q, K: pathCurv(Q) }; });
+  bendCues(P, K, 150, n - 20, cues);
+  const iB = n - 30, iEnd = 60, band = banditPaths(base, iB, iEnd);
   return { P, K, cues, band, sAmb: (iB - 200) * D, L: n * D, bandL: (iB - iEnd) * D, climb: [i1 * D, H] };
 }
 // The next called move, if it is near: named moves are called 4.5 s early, wordless arrows 3 s.
@@ -1750,7 +1772,11 @@ const MISSIONS = [
       f.auto = (ac, dt) => {
         if (m.phase !== 'takeoff') return;
         if ((m.rollT -= dt) > 0) { ac.ctrl.throttle = 0; ac.ctrl.brake = 1; }
-        else if (autoTakeoff(ac, 14)) { m.phase = 'follow'; m.path = canyonPath(ac, m.route); m.sv = ac.speed; ridePath(ac, m.path, m, 1, true); }
+        else if (autoTakeoff(ac, 14)) {
+          m.phase = 'follow'; m.path = canyonPath(ac, m.route); m.sv = ac.speed; m.s = m.path.start || 0;
+          m.join = new V3().subVectors(ac.pos, m.path.P[Math.round(m.s / PATH_DS)]);
+          ridePath(ac, m.path, m, 1, true);
+        }
       };
       m.objective = 'Take off after your leader';
     },
@@ -1769,7 +1795,7 @@ const MISSIONS = [
         m.err.copy(p.pos).sub(m.spot).add(m.lean); m.err.addScaledVector(_m2, -m.err.dot(_m2)).multiplyScalar(0.6);
         const el = m.err.length(); if (el > 20) m.err.multiplyScalar(20 / el);
         m.err.y = Math.max(-4, m.err.y); if (gap > 300 || p.onGround) m.err.set(0, 0, 0);
-        m.lean.lerp(m.err, Math.min(1, dt * 1.6));
+        m.lean.lerp(m.err, Math.min(1, dt * 1.6)); m.join.multiplyScalar(Math.max(0, 1 - dt * 0.35));
         m.cue = gap < 600 ? nextCue(m.path.cues, m.s, m.sv) : null;
         // Near the far end of the canyon two bandits come up it head-on. Nothing is said and nothing is marked on the HUD: the
         // first the player knows of it is tracer overhead and the leader burning.
@@ -1864,6 +1890,43 @@ function startMission(id) {
   const m = { def, t: 0, objective: '', progress: null, nav: null, navLabel: '' };
   def.setup(m); game.m = m;
   say(`${def.name}: ${def.brief}`, 7);
+}
+// ---- Route recorder ----
+// The owner flies the route he wants the canyon leader to fly: R starts and stops, K marks where the bandits should come.
+// Position and attitude twice a second, saved in this browser (the canyon mission then uses it) and copied as text to send on.
+const rec = { on: false, acc: 0, pts: [], mark: -1 }, ROUTE_KEY = 'flightRoute1';
+function recToggle() {
+  if (!rec.on) { rec.on = true; rec.acc = 1; rec.pts = []; rec.mark = -1; say('Recording your route. R to stop, K to mark where the bandits come.', 4); return; }
+  rec.on = false;
+  const text = `FLIGHTROUTE1 mark=${rec.mark} ` + rec.pts.map(q => q.join(',')).join(';');
+  try { localStorage.setItem(ROUTE_KEY, text); } catch (e) {}
+  try { navigator.clipboard.writeText(text); } catch (e) {}
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'route.txt'; a.click(); } catch (e) {}
+  say(`Route saved: ${rec.pts.length / 2 | 0} s. The canyon mission will now use it. Also copied, and downloaded as route.txt.`, 8);
+}
+function recStep(dt) {
+  if (!rec.on) return;
+  if (!player.alive) return recToggle();
+  if ((rec.acc += dt) < 0.5) return; rec.acc -= 0.5;
+  const p = player.pos, q = player.quat;
+  rec.pts.push([Math.round(p.x), Math.round(p.y), Math.round(p.z), Math.round(q.x * 100), Math.round(q.y * 100), Math.round(q.z * 100), Math.round(q.w * 100)]);
+}
+// A recorded route as a display path: points about every PATH_DS along a curve through the samples, each with the attitude
+// flown there. Only the part in the air is kept; the leader does his own take-off and joins it.
+function loadRoute(text) {
+  try {
+    text = text || localStorage.getItem(ROUTE_KEY); if (!text || !text.startsWith('FLIGHTROUTE1')) return null;
+    const mark = +(/mark=(-?\d+)/.exec(text) || [0, -1])[1], raw = text.slice(text.indexOf(' ', 13) + 1).split(';').map(r => r.split(',').map(Number));
+    let k0 = raw.findIndex(r => r[1] - groundAt(r[0], r[2]) > 25); if (k0 < 0 || raw.length - k0 < 40) return null;
+    const pts = raw.slice(k0).map(r => new V3(r[0], r[1], r[2])), qs = raw.slice(k0).map(r => new THREE.Quaternion(r[3], r[4], r[5], r[6]).normalize());
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), P = [], Q = []; let iMark = -1;
+    for (let k = 0; k < pts.length - 1; k++) {
+      if (k + k0 === mark) iMark = P.length;
+      const steps = Math.max(1, Math.round(pts[k].distanceTo(pts[k + 1]) / PATH_DS));
+      for (let j = 0; j < steps; j++) { P.push(curve.getPoint((k + j / steps) / (pts.length - 1))); Q.push(qs[k].clone().slerp(qs[k + 1], j / steps)); }
+    }
+    return P.length > 400 ? { P: smoothPath(P, 3), Q, iMark } : null;
+  } catch (e) { return null; }
 }
 function missionUpdate(dt) { const m = game.m; m.t += dt; m.def.update(m, dt); }
 // Skills are short drills; missions are the set pieces. Each list unlocks in its own order.
@@ -2364,6 +2427,7 @@ function simulate(dt) {
   updateBullets(dt, all); updateStores(dt, all); updateLock(dt);
 
   if (game.mode === 'mission') { if (game.state === 'play' && game.m) missionUpdate(dt); }
+  if (game.state === 'play') recStep(dt);
   else if (game.state === 'play') {
     const agl = player.pos.y - groundAt(player.pos.x, player.pos.z);
     if (!game.airborne && agl > 100) { game.airborne = true; game.needsService = true; game.waveT = Math.max(game.waveT, 4); }
@@ -2635,6 +2699,7 @@ function drawHUD() {
       hud.restore(); hud.lineWidth = 1.5; hud.strokeStyle = HUDC;
       if (c.label) { text(c.label, cx, y + k + 30, 24, 'center', col); text(now ? 'NOW' : `in ${Math.ceil(c.t)}`, cx, y + k + 54, 16, 'center', col); }
     }
+    if (rec.on) text(`● REC ${rec.pts.length / 2 | 0} s${rec.mark >= 0 ? ' · marked' : ''}`, W - 24, 34, 15, 'right', '#ff6a5a');
     if (mm) {
       text(mm.objective || '', 24, 34, 15, 'left', '#ffe27a');
       if (mm.progress != null) { hud.strokeStyle = '#ffe27a'; hud.strokeRect(24, 44, 220, 10); hud.fillStyle = '#ffe27a'; hud.fillRect(24, 44, 220 * clamp(mm.progress, 0, 1), 10); hud.strokeStyle = HUDC; hud.fillStyle = HUDC; }
@@ -2703,7 +2768,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Test hooks: lets the sim be stepped without rendering.
-window.sim = { THREE, kill, particles, TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
+window.sim = { rec, recToggle, loadRoute, THREE, kill, particles, TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
 </script>
 </body>
 </html>
