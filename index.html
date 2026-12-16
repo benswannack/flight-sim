@@ -29,7 +29,9 @@
   #start table { border-collapse: collapse; font-size: 14px; line-height: 1.7; }
   #start td:first-child { color: #7dff9a; padding-right: 22px; white-space: nowrap; }
   #start p { font-size: 14px; margin: 16px 0 0; }
-  #controls { margin-top: 18px; } #controls summary { cursor: pointer; color: #7dff9a; font-size: 14px; }
+  #keyRows button, #keyReset { min-width: 96px; padding: 3px 10px; font: inherit; font-size: 13px; color: #cfe; background: rgba(0, 0, 0, 0.4); border: 1px solid #3c6b49; cursor: pointer; }
+  #keyRows button.wait { color: #0b1a10; background: #7dff9a; }
+  #keyRows td { padding-top: 2px; padding-bottom: 2px; } #start #keyRows td:first-child { color: inherit; }
 </style>
 <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }</script>
 </head>
@@ -38,8 +40,8 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · arcade waves fixed</div>
-  <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button></div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 16 Dec · settings</div>
+  <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
     <div id="modes"><button data-mode="runway" class="on">Start on the runway</button><button data-mode="air">Start in the air</button></div>
@@ -49,23 +51,12 @@
     <p style="color:#7dff9a">Skills are short drills, missions are the set pieces. Each list unlocks in order. Progress is saved in this browser.</p>
     <div id="missionList"></div>
   </div>
-  <details id="controls"><summary>Controls</summary>
-  <table>
-    <tr><td>S / W &nbsp;or&nbsp; ↓ / ↑</td><td>pull up / push down</td></tr>
-    <tr><td>A / D &nbsp;or&nbsp; ← / →</td><td>roll</td></tr>
-    <tr><td>Q / E</td><td>rudder</td></tr>
-    <tr><td>Shift / Z</td><td>throttle up / down; hold Shift past 100% for afterburner</td></tr>
-    <tr><td>B</td><td>airbrake, and wheel brakes on the ground (hold)</td></tr>
-    <tr><td>G</td><td>landing gear and flaps</td></tr>
-    <tr><td>Space</td><td>guns</td></tr>
-    <tr><td>F</td><td>missile, jets only (hold the target near your nose until the tone goes solid)</td></tr>
-    <tr><td>X</td><td>flares, to throw off a missile chasing you</td></tr>
-    <tr><td>C</td><td>camera: chase / locked behind / cockpit</td></tr>
-    <tr><td>T</td><td>feel settings (live sliders)</td></tr>
-    <tr><td>P, M, Enter</td><td>pause, mute, restart</td></tr>
-  </table>
-  <p>Gamepad: left stick flies, right stick X is rudder, RT fires, X missile, LT flares, RB/LB throttle.</p>
-  </details>
+  <div id="settings" style="display:none">
+    <p style="color:#7dff9a">Click a key to change it, then press the new one. Esc cancels. Saved in this browser.</p>
+    <table id="keyRows"></table>
+    <p><button id="keyReset">Reset keys</button> &nbsp;Arrow keys also fly, 1 to 0 set the throttle, Enter restarts.</p>
+    <p>Gamepad: left stick flies, right stick X is rudder, RT fires, X missile, LT flares, RB/LB throttle.</p>
+  </div>
 </div></div>
 
 <div id="tune"><b>FEEL SETTINGS</b> <span style="color:#8fa89a">(T to hide)</span><div id="tuneRows"></div>
@@ -784,21 +775,21 @@ const PITCH_AUTH_REF = 22.6;
 let PITCH_KP = 1.3, PITCH_KI = 6, PITCH_LEAD = 0.05, ADV_YAW = 0.05, ROLL_AOA = 0.35, AOA_GAIN = 20, AOA_MARGIN = 0.08, BRAKE_BAL = 4, YAW_DAMP = 4, ROLL_FB = 2, ROLL_MAX = 1.7, GRIP = 0.35;
 // Feel settings, adjustable live from the panel (T). Each entry: [default, min, max, label, hint].
 const TUNE_DEFS = {
-  camPath: [0.7, 0, 1, 'Camera follows', 'nose  ↔  flight path'],
-  camRoll: [0.75, 0, 1, 'Camera banks with jet', 'horizon stays level  ↔  rolls with jet'],
-  camLag: [6, 1, 10, 'Camera tightness', 'lazy  ↔  rigid'],
-  camG: [1, 0, 3, 'Jet shifts in frame', 'none  ↔  a lot'],
-  camDist: [1, 0.6, 2, 'Camera distance', 'close  ↔  far'],
-  fov: [62, 45, 90, 'Field of view', 'narrow  ↔  wide (faster-looking)'],
-  pitchSnap: [1.4, 0.4, 2.5, 'Pitch response', 'builds slowly  ↔  instant'],
-  rollSnap: [1, 0.4, 2.5, 'Roll response', 'builds slowly  ↔  instant'],
-  rollInertia: [1, 0.4, 3, 'Roll inertia', 'light  ↔  heavy'],
-  sink: [1, 0, 1.5, 'Sink in turns', 'holds the nose up for you  ↔  you must pull'],
-  skid: [1, 0, 2.5, 'Skid', 'on rails  ↔  slides'],
-  gust: [1, 0, 3, 'Rough air', 'glass smooth  ↔  bumpy'],
+  camPath: [0.14, 0, 1, 'Camera follows', 'nose  ↔  flight path'],
+  camRoll: [1, 0, 1, 'Camera banks with jet', 'horizon stays level  ↔  rolls with jet'],
+  camLag: [7.12, 1, 10, 'Camera tightness', 'lazy  ↔  rigid'],
+  camG: [0.39, 0, 3, 'Jet shifts in frame', 'none  ↔  a lot'],
+  camDist: [0.95, 0.6, 2, 'Camera distance', 'close  ↔  far'],
+  fov: [83.7, 45, 90, 'Field of view', 'narrow  ↔  wide (faster-looking)'],
+  pitchSnap: [2.04, 0.4, 2.5, 'Pitch response', 'builds slowly  ↔  instant'],
+  rollSnap: [2.33, 0.4, 2.5, 'Roll response', 'builds slowly  ↔  instant'],
+  rollInertia: [1.88, 0.4, 3, 'Roll inertia', 'light  ↔  heavy'],
+  sink: [0.56, 0, 1.5, 'Sink in turns', 'holds the nose up for you  ↔  you must pull'],
+  skid: [0.25, 0, 2.5, 'Skid', 'on rails  ↔  slides'],
+  gust: [1.05, 0, 3, 'Rough air', 'glass smooth  ↔  bumpy'],
   carry: [1, 0, 2.5, 'Follow-through', 'turn stops dead  ↔  carries on after release'],
   grip: [1, 0, 2, 'Turn grip', 'wide turns  ↔  tight turns'],
-  camWeight: [0.6, 0, 2, 'Camera weight', 'snaps to follow  ↔  slow to start moving'],
+  camWeight: [0.34, 0, 2, 'Camera weight', 'snaps to follow  ↔  slow to start moving'],
 };
 const TUNE = {};
 for (const k in TUNE_DEFS) TUNE[k] = TUNE_DEFS[k][0];
@@ -1268,7 +1259,7 @@ function resetGame(startMode = game.startMode) {
   if (startMode === 'runway') {
     player.pos.set(AIRFIELD.x, AIRFIELD.h - player.spec.gear.main[1] - 0.2, AIRFIELD.z + AIRFIELD.len / 2 - 200); player.vel.set(0, 0, 0);
     player.ctrl.throttle = 0; player.thr = 0; player.gearDown = true; player.gear = 1;
-    say(`Shift: power.  Pull back at ${Math.round(player.spec.vStall * 1.944 * 1.15 / 5) * 5} kt.  G: gear up`, 10);
+    say(`${keyOf('ShiftLeft')}: power.  Pull back at ${Math.round(player.spec.vStall * 1.944 * 1.15 / 5) * 5} kt.  ${keyOf('KeyG')}: gear up`, 10);
   } else {
     player.pos.set(AIRFIELD.x, AIRFIELD.h + 1600, AIRFIELD.z + 7000); player.vel.set(0, 0, -player.spec.cruise);
     player.ctrl.throttle = 0.8;
@@ -1299,7 +1290,7 @@ function spawnWave() {
   say(n === 1 ? `Wave ${game.wave}: one bandit, 12 o'clock` : `Wave ${game.wave}: ${n} bandits`, 3.5);
 }
 
-const overText = (what) => (game.mode === 'mission' ? `Mission failed: ${what.toLowerCase()}. Enter to try again, N for the menu` : `${what}. Press Enter to fly again`);
+const overText = (what) => (game.mode === 'mission' ? `Mission failed: ${what.toLowerCase()}. Enter to try again, ${keyOf('KeyN')} for the menu` : `${what}. Press Enter to fly again`);
 function kill(ac) {
   if (!ac.alive) return;
   ac.alive = false; ac.dying = true; ac.deadT = 0; ac.hp = 0;
@@ -1322,9 +1313,40 @@ function destroy(ac) {
 
 // ───────────────────────── input ─────────────────────────
 const keys = {};
-window.addEventListener('keydown', (e) => {
+// Key remapping. The game itself only ever sees the original key of each action; a pressed key is translated to that on the
+// way in. A key that has lost its action to another key does nothing.
+const ACTIONS = [['KeyS', 'Pull up'], ['KeyW', 'Push down'], ['KeyA', 'Roll left'], ['KeyD', 'Roll right'], ['KeyQ', 'Rudder left'], ['KeyE', 'Rudder right'],
+  ['ShiftLeft', 'Throttle up, afterburner past 100%'], ['KeyZ', 'Throttle down'], ['KeyB', 'Airbrake and wheel brakes (hold)'], ['KeyG', 'Landing gear and flaps'],
+  ['Space', 'Guns'], ['KeyF', 'Missile (jets only)'], ['KeyX', 'Flares'], ['KeyC', 'Camera: chase / locked / cockpit'], ['KeyT', 'Feel settings (live sliders)'],
+  ['KeyP', 'Pause'], ['KeyM', 'Mute'], ['KeyN', 'Back to this menu']];
+const bind = {}; let keyFrom = {}, keyWait = null;
+const keyName = (c) => c.replace(/^Key|^Digit/, '').replace(/^Arrow(.*)$/, '$1 arrow').replace(/^(Shift|Control|Alt|Meta)(Left|Right)$/, '$2 $1').replace(/^Numpad/, 'Num ');
+const keyOf = (def) => keyName(bind[def]);
+function setBinds(saved) {
+  for (const [def] of ACTIONS) bind[def] = saved && typeof saved[def] === 'string' ? saved[def] : def;
+  keyFrom = {}; for (const [def] of ACTIONS) keyFrom[bind[def]] = def;
+  try { localStorage.setItem('flightKeys1', JSON.stringify(Object.fromEntries(ACTIONS.filter(([d]) => bind[d] !== d).map(([d]) => [d, bind[d]])))); } catch (e) {}
+  const rows = document.getElementById('keyRows'); rows.innerHTML = '';
+  for (const [def, label] of ACTIONS) {
+    const tr = rows.insertRow(), b = document.createElement('button'); b.textContent = keyOf(def);
+    b.addEventListener('click', () => { keyWait = def; for (const o of rows.querySelectorAll('button')) o.classList.remove('wait'); b.classList.add('wait'); b.textContent = 'press a key'; b.blur(); });
+    tr.insertCell().appendChild(b); tr.insertCell().textContent = label;
+  }
+}
+try { setBinds(JSON.parse(localStorage.getItem('flightKeys1') || 'null')); } catch (e) { setBinds(null); }
+document.getElementById('keyReset').addEventListener('click', () => { keyWait = null; setBinds(null); });
+const mapKey = (c) => keyFrom[c] || (c in bind ? '' : c);
+window.addEventListener('keydown', (ev) => {
+  if (keyWait) {
+    // Taking a key that another action uses swaps the two, so nothing is ever left without a key.
+    ev.preventDefault();
+    if (ev.code !== 'Escape' && ev.code !== 'Enter') { const next = { ...bind }, other = keyFrom[ev.code]; if (other) next[other] = bind[keyWait]; next[keyWait] = ev.code; keyWait = null; setBinds(next); }
+    else { keyWait = null; setBinds(bind); }
+    return;
+  }
+  const e = { code: mapKey(ev.code), repeat: ev.repeat };
   keys[e.code] = true;
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code) || e.code === 'Space') ev.preventDefault();
   if (e.repeat) return;
   if (e.code === 'KeyC') {
     if (game.cockpit) game.cockpit = false; else if (game.camLock) { game.camLock = false; game.cockpit = true; } else game.camLock = true;
@@ -1342,7 +1364,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (/^Digit\d$/.test(e.code)) { const d = +e.code[5]; player.ctrl.throttle = d === 0 ? 1 : d / 10; }
 });
-window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+window.addEventListener('keyup', (e) => { keys[mapKey(e.code)] = false; });
 // Leaving the window pauses the game and stops the audio; otherwise the engine drones on in the background.
 function setAway(away) {
   if (away) { for (const k in keys) keys[k] = false; if (game.state === 'play') game.paused = true; }
@@ -1383,6 +1405,7 @@ for (const tb of document.querySelectorAll('#tabs button')) tb.addEventListener(
   for (const o of document.querySelectorAll('#tabs button')) o.classList.toggle('on', o === tb);
   document.getElementById('arcade').style.display = tb.dataset.tab === 'arcade' ? '' : 'none';
   document.getElementById('missions').style.display = tb.dataset.tab === 'missions' ? '' : 'none';
+  document.getElementById('settings').style.display = tb.dataset.tab === 'settings' ? '' : 'none';
 });
 for (const mb of document.querySelectorAll('#modes button')) mb.addEventListener('click', () => {
   game.startMode = mb.dataset.mode;
@@ -1428,8 +1451,8 @@ function missionEnd(m, win, text) {
     const old = progress.done[m.def.id], best = old ? Math.min(old.best, m.t) : m.t;
     progress.done[m.def.id] = { best }; saveProgress();
     const all = groupOf(m.def), last = all.indexOf(m.def) === all.length - 1, skill = m.def.group === 'skill';
-    say(`${text}  ${skill ? 'Skill passed' : 'Mission complete'} in ${mmss(m.t)}.  ${last ? 'That was the last one here. N for the menu' : 'Enter for the next'}`, 1e9);
-  } else { game.state = 'failed'; say(`Mission failed: ${text}. Enter to try again, N for the menu`, 1e9); }
+    say(`${text}  ${skill ? 'Skill passed' : 'Mission complete'} in ${mmss(m.t)}.  ${last ? `That was the last one here. ${keyOf('KeyN')} for the menu` : 'Enter for the next'}`, 1e9);
+  } else { game.state = 'failed'; say(`Mission failed: ${text}. Enter to try again, ${keyOf('KeyN')} for the menu`, 1e9); }
   m.nav = null; m.progress = null; m.objective = '';
 }
 // The hardest low-level run within reach: the most shut-in spot for 9 km around is found (ground far below the
@@ -1718,7 +1741,7 @@ const MISSIONS = [
         m.nav = m.pts[m.k]; m.navLabel = m.labels[m.k]; m.objective = `Fly to ${m.labels[m.k].toLowerCase()}`;
         if (hdist(p.pos, m.nav) < 400) { m.k++; if (m.k === m.pts.length) say('Gear down with G. Throttle back and land', 5); }
       } else {
-        m.nav = null; m.objective = p.gearDown ? 'Land and stop on the runway' : 'Gear down (G), then land and stop on the runway';
+        m.nav = null; m.objective = p.gearDown ? 'Land and stop on the runway' : `Gear down (${keyOf('KeyG')}), then land and stop on the runway`;
         if (p.onGround && p.speed < 1.5 && nearAirfield(p)) missionEnd(m, true, 'Down safely.');
       }
     },
@@ -2732,7 +2755,7 @@ function drawHUD() {
     for (const wd of words) { const cur = rows[rows.length - 1]; if (cur && hud.measureText(cur + ' ' + wd).width > W * 0.7) rows.push(wd); else rows[rows.length - 1] = cur ? cur + ' ' + wd : wd; }
     rows.forEach((r, i) => text(r, cx, HH * 0.24 + i * 26, 20, 'center', '#ffffff'));
   }
-  if (game.paused) { text('PAUSED', cx, cy - 60, 28, 'center', '#ffffff'); text('press P to continue', cx, cy - 36, 14, 'center', '#ffffff'); }
+  if (game.paused) { text('PAUSED', cx, cy - 60, 28, 'center', '#ffffff'); text(`press ${keyOf('KeyP')} to continue`, cx, cy - 36, 14, 'center', '#ffffff'); }
   // Grey-out: vision closes in from the edges as g builds toward the limit.
   const gTarget = player.alive ? smoothstep(player.spec.limits.g * 0.55, player.spec.limits.g, player.g) : 0;
   game.gDim += (gTarget - game.gDim) * (gTarget > game.gDim ? 0.04 : 0.08);
