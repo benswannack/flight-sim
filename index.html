@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec g · Lancaster and Typhoon</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec h · rearm over the ship</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -2744,7 +2744,7 @@ const MISSIONS = [
   },
   {
     id: 'fleet', group: 'mission', name: 'Defend the ship', plane: 'tomcat', start: 'carrier',
-    brief: 'Bombers are coming in low over the sea for the carrier, some with fighters. Get off the deck and stop them: a missile and a burst of gunfire for each. Your wingman takes the fighters. Every bomber that gets through costs the ship dearly.',
+    brief: 'Bombers are coming in low over the sea for the carrier, some with fighters. Get off the deck and stop them: a missile and a burst of gunfire for each. Your wingman takes the fighters. Every bomber that gets through costs the ship dearly. You are rearmed in the air with each wave; if you run dry in between, a low pass over the ship (under 1,000 ft) rearms you too.',
     setup(m) {
       const ship = m.shipPos = new V3(CARRIER.x, CARRIER.h, CARRIER.z);
       m.ship = 100; m.radar = 12000; m.marks = [ship]; m.wi = 0; m.bombers = []; m.through = 0;
@@ -2767,6 +2767,11 @@ const MISSIONS = [
       };
     },
     update(m, dt) {
+      // A second way to rearm, in the player's own hands: a low pass over the ship. The Tomcat cannot stop on this deck.
+      m.rearmT = Math.max(0, (m.rearmT || 0) - dt);
+      if (!m.rearmT && player.alive && !player.onGround && hdist(player.pos, m.shipPos) < 500 && player.pos.y - m.shipPos.y < 300 && (player.ammo < player.spec.gun.rounds * 0.9 || player.msl < player.spec.stores.n)) {
+        player.ammo = player.spec.gun.rounds; player.msl = player.spec.stores.n; player.flares = player.spec.flares; m.rearmT = 20; say('Rearmed over the ship', 3); sound.burst(500, 0.2, 0.3);
+      }
       const p = player, ship = m.shipPos;
       if (m.wi < m.waves.length && m.t > m.waves[m.wi][0]) {
         const [, nb, nf, deg] = m.waves[m.wi++], a = deg * Math.PI / 180, out = new V3(Math.sin(a), 0, Math.cos(a)), side = new V3(out.z, 0, -out.x);
@@ -2779,7 +2784,7 @@ const MISSIONS = [
           const pos = ship.clone().addScaledVector(out, 12000).addScaledVector(side, (i ? 1 : -1) * 500); pos.y = 700;
           spawnEnemy(PLANES.mig15, pos, ship, 0.55 + m.wi * 0.05, {});
         }
-        p.ammo = Math.max(p.ammo, p.spec.gun.rounds * 0.6); p.msl = Math.min(p.spec.stores.n, p.msl + 2);
+        p.ammo = p.spec.gun.rounds; p.msl = p.spec.stores.n; p.flares = p.spec.flares;   // the owner kept running dry: a full load with every wave
         const where = Math.abs(deg) < 25 ? 'south' : Math.abs(deg) > 75 ? (deg > 0 ? 'east' : 'west') : deg > 0 ? 'south-east' : 'south-west';
         say(`${nb} bombers from the ${where}${nf ? ', with fighters' : ''}`, 5);
       }
