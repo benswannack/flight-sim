@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec h · rearm over the ship</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec i · Su-27 and Lightning</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -434,6 +434,8 @@ const SKINS = {
   bf109: { a: 0x5f6965, b: 0x858d90, under: 0xa5c0cc, scale: 0.45, water: -0.12 },   // grey mottle over pale blue
   lancaster: { a: 0x4a5038, b: 0x5e5240, under: 0x131416, scale: 0.07, hard: true, water: 0.55 },   // night bomber: black to well up the sides
   typhoon: { a: 0x8a929a, b: 0x949ca4, under: 0x98a0a8, scale: 0.1, water: -3 },   // one pale grey
+  su27: { a: 0x6c88a6, b: 0x9db1c2, under: 0x9cb7cb, scale: 0.12, hard: true, water: -3 },   // two blues in hard-edged patches
+  lightning: { a: 0xb0b6bc, b: 0xc0c6cc, under: 0xb6bcc2, scale: 0.15, water: -3 },   // bare metal
   phantom: { a: 0x8a9298, b: 0x99a1a6, under: 0xd4d6d2, scale: 0.12, water: -0.3 },   // grey over white
   tornado: { a: 0x4b584a, b: 0x5c666b, under: 0x586268, scale: 0.13, hard: true, water: -3 },   // green and grey all round
   tomcat: { a: 0x858d95, b: 0x9aa2aa, under: 0xb4bac0, scale: 0.13, water: -0.4, spine: 2.4 },
@@ -509,6 +511,8 @@ function planeSkin(spec, enemy) {
     bf109: { wing: [3.3, -0.1, 0.5], under: [3.3, -0.1, 0.5], fus: [2.2, 0.08, 0.32], fin: [4.9, 5.5, 0.1, 1.34] },
     lancaster: { wing: [11.5, -0.5, 1.1], under: [11.5, -0.5, 1.1], fus: [5.0, 0.15, 0.55], fin: [8.5, 9.55, 1.3, 1.95] },
     typhoon: { wing: [3.5, 3.7, 0.34], under: [3.5, 3.7, 0.34], fus: [-1.9, 0.15, 0.22], fin: [5.7, 6.95, 2.95, 3.3] },
+    su27: { wing: [5.3, 2.7, 0.5], under: [5.3, 2.7, 0.5], fus: [8.1, 1.9, 0.36], fin: [8.6, 9.6, 3.0, 3.3] },
+    lightning: { wing: [3.6, 3.9, 0.42], under: [3.6, 3.9, 0.42], fus: [-3.0, 0.1, 0.36], fin: [7.4, 8.8, 3.5, 3.9] },
     phantom: { wing: [4.5, 2.75, 0.42], under: [4.5, 2.75, 0.42], fus: [1.6, 0.05, 0.34], fin: [7.75, 9.1, 2.72, 3.0] },
     tornado: { wing: [5.0, 1.0, 0.36], under: [5.0, 1.0, 0.36], fus: [-1.3, 0.25, 0.27], fin: [5.5, 6.2, 2.5, 2.85] },
     tomcat: { wing: [6.6, 1.3, 0.5], under: [6.6, 1.3, 0.5], fus: [-5.9, -0.1, 0.3], fin: [7.9, 8.9, 3.0, 3.3] },
@@ -524,7 +528,8 @@ function planeSkin(spec, enemy) {
   const roundel = (g, cx, cy, r, kind) => {
     if (enemy) disc(g, cx, cy, r, [[1, YEL], [0.74, RED]]);
     else if (spec.id === 'hawk') disc(g, cx, cy, r, [[1, WHITE], [0.9, BLUE], [0.6, WHITE], [0.3, RED]]);
-    else if (spec.id === 'mig15') { g.fillStyle = css(RED); g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, rr = (i % 2 ? 0.4 : 1) * r * s; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.fill(); }
+    else if (spec.id === 'lightning') disc(g, cx, cy, r, [[1, BLUE], [0.66, WHITE], [0.34, RED]]);
+    else if (spec.id === 'mig15' || spec.id === 'su27') { g.fillStyle = css(RED); g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, rr = (i % 2 ? 0.4 : 1) * r * s; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.fill(); }
     else if (spec.id === 'lancaster') { if (kind !== 'under') disc(g, cx, cy, r, kind === 'top' ? [[1, BLUE], [0.42, RED]] : [[1, YEL], [0.84, BLUE], [0.52, WHITE], [0.3, RED]]); }   // none on the black underside
     else if (spec.id === 'typhoon') disc(g, cx, cy, r, [[1, 0x6d83ad], [0.45, 0xc58c92]]);   // washed-out blue and pink
     else if (spec.id === 'bf109') { for (const [k, col] of [[1, WHITE], [0.72, 0x111111]]) { rect(g, cx - r * s, cy - r * 0.36 * k * s, 2 * r, 0.72 * r * k, col); rect(g, cx - r * 0.36 * k * s, cy - r * s, 0.72 * r * k, 2 * r, col); } }   // black cross edged in white
@@ -555,6 +560,16 @@ function planeSkin(spec, enemy) {
     rect(side, X(-L / 2), 0, L / 2 - 6.6, SIDE_H, 0x6a727a, 0.5); rect(top, 0, 0, L, L / 2 - 6.6, 0x6a727a, 0.5); rect(bot, 0, 0, L, L / 2 - 6.6, 0x6a727a, 0.5);   // radome
     for (const sx of [-1, 1]) rect(top, X(sx * 5.4) - 0.04 * s, (4.4 + L / 2) * s, 0.08, 0.6, sx < 0 ? RED : 0x2f8a4a);
     streak(side, X(6.3), Y(0.05), X(7.8), Y(0.05), 0.6, 0.35);
+  } else if (spec.id === 'su27') {
+    rect(side, X(-L / 2), 0, L / 2 - 9.4, SIDE_H, 0xd6dad8, 0.9); rect(top, 0, 0, L, L / 2 - 9.4, 0xd6dad8, 0.9); rect(bot, 0, 0, L, L / 2 - 9.4, 0xd6dad8, 0.9);   // white radome
+    rect(side, X(f0), Y(fy0), fw, fy1 - fy0, 0xd6dad8); label('11', -6.4, -0.1, 0.5, RED);
+    streak(side, X(7.6), Y(-0.35), X(10.2), Y(-0.3), 0.7, 0.45);
+  } else if (spec.id === 'lightning') {
+    rect(side, X(f0 - 3.5), Y(1.1), 5.0, 2.85, 0x1d2a55, 0.92); rect(side, X(-6.6), Y(0.98), 11, 0.14, 0x1d2a55, 0.92);   // dark blue fin and spine
+    rect(side, X(-7.9), Y(-0.1), 3.6, 0.2, WHITE); rect(side, X(-7.9), Y(-0.04), 3.6, 0.08, RED);   // nose flash
+    rect(side, X(-8.4), 0, 0.35, SIDE_H, 0x5d6368);   // steel intake lip
+    label('XM', 6.3, 2.3, 0.5, WHITE);
+    streak(side, X(6.6), Y(0), X(8.6), Y(0), 1.4, 0.3);
   } else if (spec.id === 'bf109') {
     rect(side, X(f0), Y(fy0), fw, fy1 - fy0, YEL);   // yellow rudder and a yellow panel under the nose
     rect(side, X(-3.6), Y(-0.62), 1.7, 0.42, YEL);
@@ -853,6 +868,45 @@ function makeModel(spec, enemy) {
       glow(0.38, sx * 0.48, 0.05, 7.76);
       add(tube(0.1, 0.1, 2.4, 8), skin.paint, sx * 5.5, wy, 4.4);   // wingtip pods
     }
+  } else if (spec.id === 'su27') {
+    const wt = [0.28, 0.07], tt = [0.12, 0.08], wy = 0.2, te = (x) => 5.2 - (x - 2.3) * 0.06;
+    // A drooped nose and humped cockpit run back into a broad flat body; the engines hang well apart underneath,
+    // a fin stands on each side and a long sting pokes out between the jet pipes.
+    body([[-10.9, 0.03, 0.03, -0.25], [-10, 0.3, 0.3, -0.2], [-8.5, 0.5, 0.55, -0.05], [-7, 0.6, 0.75, 0.15, 2.4], [-5.5, 0.68, 0.85, 0.3, 2.6], [-3.5, 0.8, 0.7, 0.3, 3], [-1, 0.9, 0.5, 0.3, 3.5], [2, 0.8, 0.42, 0.28, 3.5]]);
+    body([[-6.5, 0.7, 0.14, 0.22, 4], [-4.5, 1.3, 0.24, 0.24, 4], [-2, 2.3, 0.34, 0.25, 4], [3, 2.4, 0.34, 0.2, 4], [7, 2.2, 0.25, 0.15, 4], [8.5, 0.5, 0.15, 0.15, 4]], 0, 12);
+    body([[6, 0.35, 0.3, 0.2], [9.5, 0.3, 0.28, 0.2], [10.9, 0.08, 0.08, 0.2]], 0, 8);
+    add(tube(0.018, 0.03, 0.9, 6), metal, 0, -0.25, -11.3);
+    canopy([[-8.2, 0.08, 0.02, 0.48], [-7.6, 0.34, 0.42, 0.6, 2.4], [-6.6, 0.44, 0.6, 0.8, 2.4], [-5.5, 0.44, 0.55, 0.95, 2.4], [-4.6, 0.3, 0.25, 0.95, 2.4], [-3.9, 0.12, 0.05, 0.9]], [-7.6, -5.0]);
+    pair([[2.3, -1.5], [7.35, 3.05], [7.35, te(7.35)], [7.2, te(7.2)], [7.2, te(7.2) - 0.8], [2.6, te(2.6) - 0.8], [2.6, te(2.6)], [2.3, te(2.3)]], wy, wt);
+    hinge([[2.63, te(2.63) - 0.8], [5.2, te(5.2) - 0.8], [5.2, te(5.2)], [2.63, te(2.63)]], wy, wt, { flap: 0.5, roll: 0.2 });
+    hinge([[5.26, te(5.26) - 0.8], [7.17, te(7.17) - 0.8], [7.17, te(7.17)], [5.26, te(5.26)]], wy, wt, { roll: 0.3 });
+    hinge([[2.3, 7.6], [4.9, 9.9], [4.9, 10.6], [2.3, 10.2]], 0.1, tt, { elev: 0.4, roll: 0.15 });
+    for (const sx of [-1, 1]) {
+      body([[-2.8, 0.55, 0.6, -0.55, 6], [-1.5, 0.6, 0.68, -0.55, 5], [3, 0.62, 0.66, -0.5, 3], [7.5, 0.6, 0.6, -0.35, 2.4], [8.8, 0.52, 0.52, -0.3, 2]], sx * 1.4, 12);
+      add(new THREE.PlaneGeometry(1.0, 1.1), hole, sx * 1.4, -0.55, -2.82);
+      add(tube(0.44, 0.52, 0.9), dark, sx * 1.4, -0.3, 9.2);
+      glow(0.42, sx * 1.4, -0.3, 9.66);
+      fin([[5.6, 0.4], [6.8, 0.45], [8.6, 3.3], [9.6, 3.3], [9.56, 2.9], [9.0, 2.9], [9.0, 0.6], [9.5, 0.6], [9.4, 0.4]], sx * 2.25, 0.13);
+      rudder([[9.0, 0.6], [9.0, 2.9], [9.56, 2.9], [9.5, 0.6]], sx * 2.25, 0.12);
+      fin([[7.2, -0.1], [8.8, -0.1], [8.6, -0.75], [7.6, -0.75]], sx * 2.25, 0.06);   // ventral fins
+      add(new THREE.BoxGeometry(0.09, 0.09, 2.6), metal, sx * 7.4, wy, 3.9);          // wingtip rails
+    }
+  } else if (spec.id === 'lightning') {
+    const wt = [0.3, 0.08], tt = [0.12, 0.08], wy = 0.15, te = (x) => 2.8 + (x - 0.8) * 0.844;
+    // A tall tube with one engine stacked on the other, a round intake in the nose with a cone in it, and wings swept
+    // so sharply they look like a delta with a bite out of the back.
+    body([[-8.4, 0.55, 0.6, 0], [-7.5, 0.72, 0.85, 0], [-5, 0.8, 1.05, 0, 2.4], [0, 0.82, 1.15, 0, 2.6], [5, 0.8, 1.15, 0, 2.6], [8, 0.72, 1.05, 0, 2.4]]);
+    add(new THREE.CircleGeometry(0.5, 16), hole, 0, 0, -8.41).rotation.y = Math.PI;
+    add(cone(0.26, 0.9), metal, 0, 0, -8.55);
+    canopy([[-6.7, 0.1, 0.02, 0.82], [-6.1, 0.3, 0.36, 0.86, 2.6], [-5.2, 0.34, 0.4, 0.95, 2.4], [-4.4, 0.28, 0.2, 1.02, 2.4], [-3.8, 0.12, 0.04, 1.05]], [-6.1, -4.5]);
+    body([[-3.2, 0.3, 0.2, -1.2], [0, 0.55, 0.42, -1.25], [3.2, 0.3, 0.2, -1.2]], 0, 10);   // belly fuel tank
+    pair([[0.8, -2.2], [5.3, 5.6], [5.3, te(5.3)], [5.27, te(5.27)], [5.27, te(5.27) - 0.5], [1.0, te(1.0) - 0.5], [1.0, te(1.0)], [0.8, te(0.8)]], wy, wt);
+    hinge([[1.03, te(1.03) - 0.5], [3.3, te(3.3) - 0.5], [3.3, te(3.3)], [1.03, te(1.03)]], wy, wt, { flap: 0.6 });
+    hinge([[3.36, te(3.36) - 0.5], [5.24, te(5.24) - 0.5], [5.24, te(5.24)], [3.36, te(3.36)]], wy, wt, { roll: 0.3 });
+    hinge([[0.75, 6.2], [2.9, 9.0], [2.9, 9.6], [0.75, 8.2]], -0.5, tt, { elev: 0.4 });   // low all-moving tailplane
+    fin([[4.0, 1.1], [5.4, 1.15], [7.4, 3.9], [8.8, 3.9], [8.76, 3.4], [8.2, 3.4], [8.2, 1.3], [8.7, 1.3], [8.6, 1.1]], 0, 0.14);
+    rudder([[8.2, 1.3], [8.2, 3.4], [8.76, 3.4], [8.7, 1.3]], 0, 0.12);
+    for (const y of [0.5, -0.5]) { add(tube(0.4, 0.46, 0.7), dark, 0, y, 8.3); glow(0.38, 0, y, 8.66); }
   } else if (spec.id === 'mig15') {
     const wt = [0.22, 0.08], tt = [0.08, 0.05];
     body([[-5.0, 0.5, 0.5, 0], [-4.2, 0.68, 0.7, 0], [-2, 0.75, 0.78, 0], [0.5, 0.75, 0.78, 0], [2.8, 0.6, 0.62, 0.05], [4.6, 0.42, 0.42, 0.1]]);
@@ -1106,7 +1160,23 @@ const PLANES = {
     gun: { name: 'Mauser 27 mm', rounds: 150, rof: 28, speed: 1025, dmg: 22, spread: 0.004 },
     gear: { main: [2.0, -2.0, 1.2], nose: [0, -2.0, -4.2], belly: -1.05, tipY: -0.1, maxSink: 8, area: 1.2, fold: { main: 'fwd', nose: 'aft' }, top: -0.5 },
     stores: { type: 'ir', n: 6, at: [[4.4, -0.5, 3.8], [-4.4, -0.5, 3.8], [3.2, -0.5, 3.0], [-3.2, -0.5, 3.0], [1.15, -0.75, 2.2], [-1.15, -0.75, 2.2]] }, flares: 40,
-    hp: 120, hitRadius: 8, cruise: 220, cam: { h: 5.2, d: 26, eye: [0, 1.1, -4.4] },
+    hp: 120, hitRadius: 8, cruise: 220, foe: 'su27', cam: { h: 5.2, d: 26, eye: [0, 1.1, -4.4] },
+  },
+  su27: {
+    name: 'Su-27', full: 'Su-27 Flanker', blurb: 'The Typhoon\'s opposite number. Very big, two engines, two fins; pulls its nose round at speeds where others fall out of the sky. Six missiles.',
+    colors: [0x6c88a6, 0x9db1c2],
+    // Inertias scaled from published F-16 figures by mass and size.
+    mass: 23000, I: [400000, 450000, 80000], span: 14.7, length: 21.9,
+    wing: { S: 62, AR: 3.5, e: 0.85, stall: 0.5, inc: 0, z: 0.2 }, dihedral: 0,
+    tail: { S: 14, cla: 3.0, arm: 7.5 }, fin: { S: 15, cla: 2.8, arm: 7.0, h: 1.8 },
+    thrust: { mil: 150000, ab: 245000, lapse: 0.2, spool: 0.35 },
+    topSpeed: { mil: 355, ab: 440 },
+    limits: { g: 10.5, pitchRate: 0.55, rollRate: 3.6, rollVref: 150 },
+    sideArea: 3.4, vertArea: 3.4, brakeArea: 2.8, grip: 2.0, bleed: { area: 28, from: 215, full: 290 },
+    gun: { name: 'GSh 30 mm', rounds: 150, rof: 25, speed: 860, dmg: 26, spread: 0.004 },
+    gear: { main: [2.2, -2.4, 1.0], nose: [0, -2.4, -6.0], belly: -1.25, tipY: 0.1, maxSink: 8.5, area: 1.6, fold: { main: 'fwd', nose: 'fwd' }, top: -0.6 },
+    stores: { type: 'ir', n: 6, at: [[7.4, 0.05, 3.9], [-7.4, 0.05, 3.9], [5.6, -0.25, 3.6], [-5.6, -0.25, 3.6], [4.2, -0.25, 3.0], [-4.2, -0.25, 3.0]] }, flares: 40,
+    hp: 140, hitRadius: 9, cruise: 220, foe: 'typhoon', cam: { h: 6.5, d: 34, eye: [0, 1.45, -6.6] },
   },
   phantom: {
     name: 'Phantom', full: 'F-4 Phantom', blurb: 'Big twin-engine brute of the 1960s and 70s. Fast, strong and turns hard, scrubbing speed as it goes. Afterburner, four missiles.',
@@ -1160,6 +1230,22 @@ const PLANES = {
     gear: { main: [1.55, -2.3, 0.9], nose: [0, -2.3, -4.6], belly: -1.0, tipY: 0.7, maxSink: 8.5, area: 1.3, fold: { main: 'fwd', nose: 'fwd' }, top: -0.6 },
     stores: { type: 'ir', n: 4, at: [[1.9, 0.25, 0.3], [-1.9, 0.25, 0.3], [0.75, -1.0, 0.8], [-0.75, -1.0, 0.8]] }, flares: 30,
     hp: 130, hitRadius: 8, cruise: 210, cam: { h: 5.5, d: 28, eye: [0, 1.25, -4.9] },
+  },
+  lightning: {
+    name: 'Lightning', full: 'English Electric Lightning', blurb: 'Cold war interceptor: two engines stacked in a silver tube. Climbs like a rocket and is very fast, but only two missiles and not much of a turner.',
+    colors: [0xb0b6bc, 0xc0c6cc],
+    // Inertias scaled from published F-16 figures by mass and size.
+    mass: 16000, I: [200000, 225000, 28000], span: 10.6, length: 16.8,
+    wing: { S: 44.1, AR: 2.55, e: 0.8, stall: 0.44, inc: 0, z: 0.15 }, dihedral: 0,
+    tail: { S: 9, cla: 3.0, arm: 6.5 }, fin: { S: 7, cla: 2.8, arm: 6.0, h: 1.8 },
+    thrust: { mil: 112000, ab: 180000, lapse: 0.25, spool: 0.35 },
+    topSpeed: { mil: 355, ab: 430 },
+    limits: { g: 7.5, pitchRate: 0.5, rollRate: 3.6, rollVref: 150 },
+    sideArea: 3.2, vertArea: 2.6, brakeArea: 2.0, grip: 1.6, bleed: { area: 20, from: 215, full: 290 },
+    gun: { name: 'ADEN 30 mm x2', rounds: 260, rof: 40, speed: 790, dmg: 24, spread: 0.004 },
+    gear: { main: [2.2, -2.4, 1.6], nose: [0, -2.4, -5.0], belly: -1.7, tipY: 0.1, maxSink: 8, area: 1.3, fold: { main: 'out', nose: 'fwd' }, top: -0.3 },
+    stores: { type: 'ir', n: 2, at: [[0.98, -0.2, -4.4], [-0.98, -0.2, -4.4]] }, flares: 12,
+    hp: 110, hitRadius: 8, cruise: 220, cam: { h: 5.5, d: 28, eye: [0, 1.5, -5.4] },
   },
   hawk: {
     name: 'Hawk T1', full: 'Hawk T1', blurb: 'Small, nimble jet trainer in navy blue. Quick to roll, no afterburner, no missiles: one 30 mm cannon.',
@@ -1311,7 +1397,7 @@ const PLANES = {
     gun: { name: 'none', rounds: 0, rof: 1, speed: 800, dmg: 0, spread: 0 },
     gear: { main: [4.7, -3.6, 1.5], nose: [0, -3.6, -9.5], belly: -1.7, tipY: -0.5, maxSink: 6, area: 6, fold: { main: 'fwd', nose: 'fwd' }, top: -1.0, wheel: 1.8 },
     stores: { type: 'bomb', n: 14, at: [] }, flares: 40,
-    hp: 320, hitRadius: 15, cruise: 190, foe: 'mig15', escort: 'hawk', armour: 0.4, engines: 4, sideY: [-5, 16], cam: { h: 12, d: 62, eye: [0, 1.7, -10.7] },
+    hp: 320, hitRadius: 15, cruise: 190, foe: 'mig15', escort: 'lightning', armour: 0.4, engines: 4, sideY: [-5, 16], cam: { h: 12, d: 62, eye: [0, 1.7, -10.7] },
   },
   b52: {
     name: 'B-52', full: 'B-52 Stratofortress', blurb: 'Eight engines and the biggest bomb load. Ponderous: plan every turn. A tail gun shoots at whatever follows you.',
