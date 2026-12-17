@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec b · aircraft carrier south of the runway</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec c · four new missions</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -110,13 +110,13 @@ sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
 // Night, for missions flown in the dark: the same sky, lights and haze turned down to moonlight, the sun disc left as a moon.
 const NIGHT = { on: false, cloud: null, abyss: null };
 function setNight(on) {
-  if (NIGHT.on === on) return;
-  NIGHT.on = on;
-  HORIZON.set(on ? 0x0c1422 : 0xc3d9ec); ZENITH.set(on ? 0x02040a : 0x3273c8); scene.fog.color.copy(HORIZON);
-  hemi.intensity = on ? 0.32 : 2.1; sun.intensity = on ? 0.6 : 2.9; sun.color.set(on ? 0x9db4dc : 0xffe9c4);
-  sky.material.uniforms.uNight.value = on ? 1 : 0;
-  if (NIGHT.cloud) NIGHT.cloud.uniforms.uLight.value = on ? 0.1 : 1;
-  if (NIGHT.abyss) NIGHT.abyss.color.set(on ? 0x030a14 : 0x0c2f55);
+  on = on || false; if (NIGHT.on === on) return;
+  NIGHT.on = on; const dark = on === true, dawn = on === 'dawn';   // 'dawn': a low orange sun, for the 1917 mission
+  HORIZON.set(dark ? 0x0c1422 : dawn ? 0xf0b68a : 0xc3d9ec); ZENITH.set(dark ? 0x02040a : dawn ? 0x4868a8 : 0x3273c8); scene.fog.color.copy(HORIZON);
+  hemi.intensity = dark ? 0.32 : dawn ? 1.6 : 2.1; sun.intensity = dark ? 0.6 : dawn ? 2.5 : 2.9; sun.color.set(dark ? 0x9db4dc : dawn ? 0xffb47a : 0xffe9c4);
+  sky.material.uniforms.uNight.value = dark ? 1 : 0;
+  if (NIGHT.cloud) NIGHT.cloud.uniforms.uLight.value = dark ? 0.1 : dawn ? 0.9 : 1;
+  if (NIGHT.abyss) NIGHT.abyss.color.set(dark ? 0x030a14 : 0x0c2f55);
 }
 
 let W = 1, HH = 1;
@@ -1610,7 +1610,7 @@ const sound = {
 
 // ───────────────────────── game state ─────────────────────────
 const player = new Aircraft(PLANES.f16, true);
-const enemies = [], friends = [];
+const enemies = [], friends = [], props = [];   // props: scenery a mission built, taken away again on reset
 const game = { mode: 'arcade', m: null, startMode: 'runway', airborne: false, needsService: false, state: 'menu', paused: false, wave: 0, kills: 0, waveT: 0, msg: '', msgT: 0, hitFlash: 0, shake: 0, gDim: 0, cockpit: false, camLock: false, chatT: -99, toneT: 0, time: 0 };
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3();
 const UP = new V3(0, 1, 0);
@@ -1624,7 +1624,7 @@ function resetGame(startMode = game.startMode) {
   for (const m of missiles) if (m.mesh) { scene.remove(m.mesh); mslPool.push(m.mesh); }
   missiles.length = 0;
   for (const b of bombs) scene.remove(b.mesh);
-  bombs.length = 0; clearTarget(); for (const d of depots) scene.remove(d.mesh); depots.length = 0; setNight(false); game.hits = 0; game.escorted = false; game.hidden = false; game.waveClock = 0;
+  bombs.length = 0; clearTarget(); for (const d of depots) scene.remove(d.mesh); depots.length = 0; for (const o of props) scene.remove(o); props.length = 0; setNight(false); game.hits = 0; game.escorted = false; game.hidden = false; game.waveClock = 0;
   player.reset();
   player.quat.identity();
   if (startMode === 'runway') {
@@ -1657,12 +1657,12 @@ function escortFly(f, dt) {
   const far = t && t.pos.distanceToSquared(ward.pos), running = t && (t.ai.state === 'valley' || t.ai.state === 'flee');
   // Close behind a bandit with the nose on him for a couple of seconds settles it. Left to gunnery alone, two computer
   // pilots circled for minutes, wandered 20 km off and the bomber's fight never moved on.
-  if (t && t.alive) { const d = _t1.copy(t.pos).sub(f.pos), r = d.length(); ai.winT = r < 700 && f.fwd(_t2).dot(d) / r > 0.87 ? (ai.winT || 0) + dt : 0; if (ai.winT > 2.5) { ai.winT = 0; kill(t); } }
+  if (t && t.alive) { const d = _t1.copy(t.pos).sub(f.pos), r = d.length(); ai.winT = r < (ai.winR || 700) && f.fwd(_t2).dot(d) / r > 0.87 ? (ai.winT || 0) + dt : 0; if (ai.winT > (ai.winNeed || 2.5)) { ai.winT = 0; kill(t); } }
   const astray = f.pos.distanceToSquared(ward.pos) > 6000 ** 2;
   if (!t || !t.alive || astray || far > 4500 ** 2 || (running && far > 2200 ** 2) || (ai.pickT -= dt) <= 0) {
     ai.target = null; ai.pickT = 3; let best = 1e18;
     for (const e of enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.boss) continue;   // boss: one the mission keeps for the player
       const d = e.pos.distanceTo(ward.pos); if (d > 5000 || astray) continue;
       // Whoever is after the bomber itself comes first, then whoever is nearest it; the two escorts split up if they can.
       const score = d + (e.ai.target && e.ai.target.alive ? 2500 : 0) + (friends.some((o) => o !== f && o.alive && o.ai && o.ai.target === e) ? 1500 : 0) - (e === t ? 600 : 0);
@@ -2484,6 +2484,198 @@ const MISSIONS = [
       m.nav = p.pos.distanceTo(lead.pos) > 2500 ? lead.pos : null; m.navLabel = 'BOMBERS';
     },
   },
+  {
+    id: 'fleet', group: 'mission', name: 'Defend the ship', plane: 'tomcat', start: 'carrier',
+    brief: 'Bombers are coming in low over the sea for the carrier, some with fighters. Get off the deck and stop them: a missile and a burst of gunfire for each. Your wingman takes the fighters. Every bomber that gets through costs the ship dearly.',
+    setup(m) {
+      const ship = m.shipPos = new V3(CARRIER.x, CARRIER.h, CARRIER.z);
+      m.ship = 100; m.radar = 12000; m.marks = [ship]; m.wi = 0; m.bombers = []; m.through = 0;
+      // [seconds in, bombers, fighters, bearing from the ship in degrees: 0 is south, 90 east]
+      m.waves = [[6, 2, 0, -50], [70, 2, 2, 55], [135, 3, 2, -10], [200, 2, 2, -95], [206, 2, 1, 95]];
+      const f = spawnFriend(PLANES.tomcat, _m1.copy(ship).add(_m2.set(1500, 600, 0)), _m2.set(0, 0, -180));
+      f.sweep = f.sweepWant = 1; f.escort = true; f.ghost = true; f.msl = 0; f.slot = [90, 25, 80]; f.tag = () => 'WINGMAN';
+      f.ai = newAI(0.9); f.ai.nerve = 0.75; f.ai.pickT = 0;
+      // Until the player is up and moving the wingman orbits the ship: holding station on a parked aircraft would stall him.
+      f.auto = (f, dt) => {
+        if (player.speed > 110 || f.ai.target) return escortFly(f, dt);
+        const a = Math.atan2(f.pos.z - ship.z, f.pos.x - ship.x) + 0.5;
+        _m1.set(ship.x + Math.cos(a) * 1500 - f.pos.x, 0, ship.z + Math.sin(a) * 1500 - f.pos.z).normalize(); _m1.y = clamp((ship.y + 600 - f.pos.y) / 600, -0.3, 0.3);
+        cruiseFly(f, _m1, 180, 200); f.ctrl.fire = false;
+      };
+      m.onBomb = (q) => {
+        if (hdist(q, ship) > 130) return;
+        m.ship -= 10; game.shake = Math.max(game.shake, 0.3);
+        if (m.ship <= 0) { for (let i = 0; i < 8; i++) explosion(_b.set((Math.random() - 0.5) * 30, 6, (Math.random() - 0.5) * 180).add(ship), _a.set(0, 30, 0), 3); missionEnd(m, false, 'the carrier was sunk'); }
+      };
+    },
+    update(m, dt) {
+      const p = player, ship = m.shipPos;
+      if (m.wi < m.waves.length && m.t > m.waves[m.wi][0]) {
+        const [, nb, nf, deg] = m.waves[m.wi++], a = deg * Math.PI / 180, out = new V3(Math.sin(a), 0, Math.cos(a)), side = new V3(out.z, 0, -out.x);
+        for (let i = 0; i < nb; i++) {
+          const pos = ship.clone().addScaledVector(out, 13000 + (i % 2) * 300).addScaledVector(side, (i - (nb - 1) / 2) * 260); pos.y = 220;
+          const e = spawnEnemy(PLANES.vulcan, pos, _m1.copy(ship).setY(220), 0.5, { drone: true });
+          e.vel.setLength(170); e.hp = 100; e.boss = true; e.bomber = true; e.tag = 'BOMBER'; e.tagCol = '#ffb060'; e.gear = 0; e.gearDown = false; m.bombers.push(e);
+        }
+        for (let i = 0; i < nf; i++) {
+          const pos = ship.clone().addScaledVector(out, 12000).addScaledVector(side, (i ? 1 : -1) * 500); pos.y = 700;
+          spawnEnemy(PLANES.mig15, pos, ship, 0.55 + m.wi * 0.05, {});
+        }
+        p.ammo = Math.max(p.ammo, p.spec.gun.rounds * 0.6); p.msl = Math.min(p.spec.stores.n, p.msl + 2);
+        const where = Math.abs(deg) < 25 ? 'south' : Math.abs(deg) > 75 ? (deg > 0 ? 'east' : 'west') : deg > 0 ? 'south-east' : 'south-west';
+        say(`${nb} bombers from the ${where}${nf ? ', with fighters' : ''}`, 5);
+      }
+      let inbound = 0, nearest = 1e9;
+      for (const e of m.bombers) {
+        if (!e.alive || e.gone) continue;
+        const d = hdist(e.pos, ship);
+        if (!e.rel) {
+          inbound++; nearest = Math.min(nearest, d);
+          _m1.set(ship.x - e.pos.x, 0, ship.z - e.pos.z).normalize(); _m1.y = clamp((220 - e.pos.y) / 500, -0.2, 0.2);
+          cruiseFly(e, _m1, 170, 100);
+          // Let go where a bomb falling from this height and speed will reach the deck.
+          if (d < Math.hypot(e.vel.x, e.vel.z) * Math.sqrt(2 * Math.max(1, e.pos.y - ship.y) / GRAV) + 70) { e.rel = true; e.left = 5; e.relT = 0; e.msl = 5; m.through++; say('A bomber is through! Bombs falling on the ship', 4); }
+        } else {
+          if (e.left > 0 && (e.relT -= dt) <= 0) { e.relT = 0.22; e.left--; dropBomb(e); }
+          _m1.set(e.vel.x, 0, e.vel.z).normalize(); _m1.y = 0.12; cruiseFly(e, _m1, 190, 100);
+          if (d > 7000) { e.alive = false; e.gone = true; e.mesh.visible = false; if (e.shadow) e.shadow.visible = false; }
+        }
+      }
+      for (const e of enemies) if (e.alive && !e.bomber && e.ai.panicked && e.pos.distanceTo(p.pos) > 6000) { e.alive = false; e.gone = true; e.mesh.visible = false; }
+      if (m.ship < 60 && Math.random() < dt * (m.ship < 30 ? 14 : 6)) puff(_m1.set((Math.random() - 0.5) * 20, 4, (Math.random() - 0.5) * 120).add(ship), _m2.set(3, 12, 0), 6, 16, 12, 0.12, 0.12, 0.12, 0.6);
+      m.progress = m.ship / 100;
+      m.objective = `Defend the carrier: ship ${Math.max(0, Math.round(m.ship))}%${inbound ? ` · ${inbound} bomber${inbound > 1 ? 's' : ''} inbound, nearest ${(nearest / 1000).toFixed(1)} km out` : m.wi < m.waves.length ? ' · sky clear for now' : ''}`;
+      m.warn = inbound && nearest < 3500 ? { text: 'BOMBER CLOSE TO THE SHIP', col: '#ff4030', flash: true } : null;
+      if (m.wi === m.waves.length && !inbound && !bombs.length && m.ship > 0) missionEnd(m, true, `The ship is still afloat at ${Math.round(m.ship)}%, ${m.through} of ${m.bombers.length} bombers got through.`);
+    },
+  },
+  {
+    id: 'dawn', group: 'mission', name: 'Dawn patrol', plane: 'camel', start: 'air', night: 'dawn',
+    brief: '1917, first light. You lead four Camels and a flight of red triplanes is coming straight at you. Turn with them: nobody here can run. Their ace is up there somewhere, and he is yours.',
+    setup(m) {
+      const p = player; p.pos.y = AIRFIELD.h + 800;
+      const fw = p.fwd(new V3()), rt = new V3(-fw.z, 0, fw.x);
+      m.flight = [[-45, 6, 35], [45, 6, 35], [0, 12, 80]].map((slot) => {
+        const f = spawnFriend(PLANES.camel, _m1.copy(p.pos).addScaledVector(rt, slot[0]).addScaledVector(fw, -slot[2]).setY(p.pos.y + slot[1]), p.vel);
+        f.slot = slot; f.escort = true; f.ghost = true; f.ai = newAI(0.75); f.ai.nerve = 0.75; f.ai.pickT = 0; f.ai.winR = 220; f.ai.winNeed = 4.5; f.auto = escortFly; return f;
+      });
+      m.fokker = (pos, skill, target, extra = {}) => {
+        const e = spawnEnemy(PLANES.fokker, pos, p.pos, skill, Object.assign({ winR: 220, winNeed: 5.5, boomer: false }, extra));
+        if (target && target.alive) e.ai.target = target; return e;
+      };
+      const at = p.pos.clone().addScaledVector(fw, 2400); at.y += 120;
+      for (let i = 0; i < 3; i++) m.fokker(at.clone().addScaledVector(rt, (i - 1) * 90).setY(at.y + i * 25), 0.6, m.flight[i === 2 ? 5 : i]);
+      m.stage = 0; m.objective = 'Three triplanes ahead: break them up';
+    },
+    update(m, dt) {
+      const p = player, live = enemies.filter((e) => e.alive);
+      // A triplane that has had enough and run for it is out of the fight; nobody has to chase it across the island at 50 m/s.
+      for (const e of live) if (e.ai.panicked && !e.boss && e.pos.distanceTo(p.pos) > 2500) { e.alive = false; e.gone = true; e.mesh.visible = false; }
+      const fw = p.fwd(new V3()).setY(0).normalize(), rt = new V3(-fw.z, 0, fw.x), up = m.flight.filter((f) => f.alive);
+      const from = (side, ahead, high) => { const at = p.pos.clone().addScaledVector(rt, side).addScaledVector(fw, ahead); at.y = Math.max(at.y + high, groundAt(at.x, at.z) + 450); return at; };
+      if (m.stage === 0 && (live.length <= 1 || m.t > 80)) {
+        m.stage = 1; m.t1 = m.t; const at = from(-1700, 600, 300);
+        for (let i = 0; i < 3; i++) m.fokker(at.clone().addScaledVector(fw, 110 * i), 0.7, up[i]);
+        say('Three more, high on your left', 5);
+      }
+      // The ace comes last and alone, and the wingmen leave him to the leader.
+      if (m.stage === 1 && (live.length <= 1 || m.t > m.t1 + 80)) {
+        m.stage = 2;
+        const ace = m.ace = m.fokker(from(1500, 900, 350), 1, null, { tricks: true, nerve: 1.01 });
+        ace.hp = ace.spec.hp * 2.5; ace.boss = true; ace.tag = 'ACE'; ace.tagCol = '#ff3020';
+        say('One more, high on your right, alone. That is their ace, and he is coming for you', 6);
+      }
+      const n = enemies.filter((e) => e.alive).length, aceUp = m.ace && m.ace.alive;
+      if (m.ace && !aceUp && !m.aceSaid) { m.aceSaid = true; if (n) say('The ace is down! Finish the rest', 4); }
+      m.objective = aceUp ? `Shoot down the ace${n > 1 ? ` · ${n - 1} more triplane${n > 2 ? 's' : ''} about` : ''}` : `Triplanes left: ${n}`;
+      if (m.stage === 2 && n === 0) missionEnd(m, true, `The sky is yours, with ${up.length} of your 3 wingmen still flying.`);
+    },
+  },
+  {
+    id: 'dam', group: 'mission', name: 'Dam run', plane: 'vulcan', start: 'air',
+    brief: 'A dam stands at the head of the river gorge. Radar on the rim sees anything more than 150 m above the river, so go up the gorge underneath it. Drop on the dam, pull up over it, and run for home.',
+    setup(m) {
+      const G = m.G = gorgeLine(), p = player, back = G[0].clone().sub(G[5]).setY(0).normalize();
+      p.pos.copy(G[0]).addScaledVector(back, 2600).setY(110); p.vel.copy(back).multiplyScalar(-150);
+      p.quat.setFromRotationMatrix(_m4.lookAt(ORIGIN, p.vel, UP)); p.ctrl.throttle = 0.6; camQ.copy(p.quat); camQ1.copy(p.quat); camVel.copy(p.vel);
+      const kd = m.kd = G.findIndex((q) => q.z <= -8600), c = G[kd], t = m.dt = G[kd + 2].clone().sub(G[kd - 2]).setY(0).normalize(), n = m.dn = new V3(t.z, 0, -t.x);
+      m.dam = new V3(c.x, c.y, c.z); m.crest = c.y + 105; m.sus = 0; m.cool = 0; m.scr = 0; m.home = fieldPt(0, 500, 0);
+      const g = new THREE.Group(), con = new THREE.MeshLambertMaterial({ color: 0xa39f94 }), lm = new THREE.MeshBasicMaterial({ color: 0xffd48a });
+      m.seg = [[-205, 260], [0, 150], [205, 260]].map(([x, w]) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 125, 26), con); b.position.set(x, 42.5, 0); g.add(b); return b; });
+      for (let x = -300; x <= 300; x += 60) { const l = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.5, 2.5), lm); l.position.set(x, 108, 0); g.add(l); }
+      g.position.copy(m.dam); g.rotation.y = Math.atan2(n.z, -n.x) + Math.PI; scene.add(g); props.push(g);
+      // The lake behind it: a flat sheet at the level of the crest, hidden by the gorge walls wherever they stand above it.
+      const lake = m.lake = new THREE.Mesh(new THREE.PlaneGeometry(1500, 2500).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x2f6f8c }));
+      lake.position.copy(m.dam).addScaledVector(t, 1262); lake.position.y = m.crest - 12; lake.rotation.y = g.rotation.y; scene.add(lake); props.push(lake);
+      const local = m.local = (q) => { const dx = q.x - m.dam.x, dz = q.z - m.dam.z; return [dx * t.x + dz * t.z, dx * n.x + dz * n.z]; };
+      m.breach = () => {
+        if (m.breached) return;
+        m.breached = true; m.bt = 0; m.seg[1].visible = false;
+        for (let i = 0; i < 7; i++) explosion(_b.copy(m.dam).addScaledVector(n, (i - 3) * 24).setY(m.dam.y + 20 + i * 9), _a.set(0, 30, 0), 3);
+        say('The dam is breached! Fighters are up. Run for home', 6);
+      };
+      m.onBomb = (q) => { const [al, ac] = local(q); if (Math.abs(al) < 90 && Math.abs(ac) < 300) m.breach(); };
+      m.scramble = (n2) => {
+        const fw = _m1.set(p.vel.x, 0, p.vel.z).normalize();
+        for (let i = 0; i < n2; i++) { const pos = p.pos.clone().addScaledVector(fw, 6000 + i * 300); pos.x += (i ? 1 : -1) * 700; pos.y = Math.max(p.pos.y, groundAt(pos.x, pos.z)) + 900; spawnEnemy(PLANES.mig15, pos, p.pos, 0.6, {}); }
+      };
+    },
+    update(m, dt) {
+      const p = player, G = m.G, k = clamp(Math.round((13400 - p.pos.z) / 200), 0, G.length - 1), over = p.pos.y - G[k].y, [al, ac] = m.local(p.pos);
+      // The wall itself: a bomb or an aircraft that meets it below the crest has hit it.
+      const inWall = (q) => { const [a, c] = m.local(q); return Math.abs(a) < 16 && q.y < m.crest && Math.abs(c) < 335 && !(m.breached && Math.abs(c) < 75); };
+      if (p.alive && inWall(p.pos)) { kill(p); destroy(p); }
+      for (const b of bombs) if (!m.breached && inWall(b.p)) { m.breach(); b.p.y = groundAt(b.p.x, b.p.z) - 1; }
+      if (m.breached) {
+        m.bt += dt; m.lake.position.y = Math.max(m.dam.y + 4, m.crest - 12 - m.bt * 5);
+        if (m.bt < 25 && Math.random() < dt * 30) puff(_m1.copy(m.dam).addScaledVector(m.dn, (Math.random() - 0.5) * 140).addScaledVector(m.dt, 20 + Math.random() * 60).setY(m.dam.y + Math.random() * 50), _m2.copy(m.dt).multiplyScalar(25).setY(6), 5, 16, 5, 0.86, 0.92, 0.96, 0.7);
+        if (!m.last) { m.last = true; m.scramble(2); }
+        m.warn = null; m.nav = m.home; m.navLabel = 'HOME'; m.objective = `Dam breached: get home · ${(hdist(p.pos, m.home) / 1000).toFixed(1)} km`;
+        if (hdist(p.pos, m.home) < 2500) missionEnd(m, true, m.scr ? `Home, after radar caught you ${m.scr === 1 ? 'once' : m.scr + ' times'}.` : 'Home, and radar never saw you.');
+        return;
+      }
+      const high = over > 150 && !(al > -1200 && al < 600);   // the last pull up over the crest is under the radar's own feet
+      m.cool = Math.max(0, m.cool - dt);
+      m.sus = m.cool > 0 ? 0 : clamp(m.sus + (high ? dt / 4 : -dt / 6), 0, 1);
+      if (m.sus >= 1 && m.scr < 3) {
+        m.sus = 0; m.cool = 30; m.scr++; m.scramble(2);
+        say('Radar has you: fighters are coming. Get back down into the gorge', 5);
+      }
+      m.warn = m.sus > 0 ? { text: 'RADAR IS PAINTING YOU  -  GET LOWER', col: '#ffb060', bar: m.sus } : null;
+      m.nav = m.dam; m.navLabel = 'DAM';
+      m.objective = `Dam in ${(Math.max(0, -al) / 1000).toFixed(1)} km · ${Math.round(over)} m over the river${high ? ': TOO HIGH' : ' (keep under 150)'}`;
+      if (p.msl < 1 && !bombs.length) return missionEnd(m, false, 'you are out of bombs');
+      if (al > 2500 && !bombs.length) { m.objective = 'You have passed the dam: turn back for it'; }
+    },
+  },
+  {
+    id: 'limp', group: 'mission', name: 'The long way home', plane: 'b52', start: 'air',
+    brief: 'The target is behind you, five of the eight engines are gone and one is burning. The mountains stand between you and the runway, and what is left of the engines will not last. Put the fire out, then keep it slow to hold your height, pick your way over or round the mountains and land it.',
+    setup(m) {
+      const p = player; p.pos.set(-14000, 2000, -24000);
+      const to = fieldPt(0, 0, 0).sub(p.pos).setY(0).normalize();
+      p.vel.copy(to).multiplyScalar(165); p.quat.setFromRotationMatrix(_m4.lookAt(ORIGIN, p.vel, UP)); p.ctrl.throttle = 1; camQ.copy(p.quat); camQ1.copy(p.quat); camVel.copy(p.vel);
+      p.hp = p.spec.hp * 0.6; p.engOut = 5; p.fire = 1; p.fireOut = 0; p.msl = 0;
+      // What goes wrong, and when. The clock is the pressure: every engine lost makes the mountains taller.
+      m.ev = [[45, 'out'], [105, 'fire']]; m.ei = 0; m.home = fieldPt(0, 0, 0);
+      say(`Engine fire! Throttle right back (${keyOf('KeyZ')}) until it is out, then full power again`, 8);
+    },
+    update(m, dt) {
+      const p = player, n = p.spec.engines, d = hdist(p.pos, m.home);
+      if (m.ei < m.ev.length && m.t > m.ev[m.ei][0] && !p.onGround) {
+        const kind = m.ev[m.ei++][1];
+        if (p.engOut < n - 1) { p.engOut++; sound.burst(120, 0.5, 0.8, 'lowpass'); game.shake = Math.max(game.shake, 0.5); }
+        if (kind === 'fire') { p.fire = 1; p.fireOut = 0; say(`Another engine gone, and it is burning. Throttle right back (${keyOf('KeyZ')})`, 6); }
+        else say(`Another engine has stopped. ${n - p.engOut} of ${n} left`, 5);
+      }
+      // On two or three engines it only climbs if it is flown slowly, which nobody would guess: say so once the fire is dealt with.
+      if (m.wasFire && !p.fire && p.alive && !p.onGround) say(`Fire out. Full power again (${keyOf('ShiftLeft')}). It climbs best slow: hold about 220 knots to get over the mountains, or go round them`, 8);
+      m.wasFire = p.fire;
+      m.nav = m.home; m.navLabel = 'RUNWAY';
+      m.objective = d > 7000 ? `Get it home: runway ${(d / 1000).toFixed(1)} km · engines ${n - p.engOut}/${n}` : p.gearDown ? 'Land and stop on the runway' : `Gear down (${keyOf('KeyG')}), then land and stop on the runway`;
+      if (p.onGround && p.speed < 1.5) missionEnd(m, nearAirfield(p), nearAirfield(p) ? `Down, on ${n - p.engOut} engine${n - p.engOut > 1 ? 's' : ''}.` : 'you are down, but not on the runway');
+    },
+  },
 ];
 function startMission(id) {
   const def = MISSIONS.find((d) => d.id === id);
@@ -2492,7 +2684,7 @@ function startMission(id) {
   game.mode = 'mission'; game.m = null;
   sound.init(); resetGame(def.start);
   const m = { def, t: 0, objective: '', progress: null, nav: null, navLabel: '' };
-  setNight(!!def.night); def.setup(m); game.m = m;
+  setNight(def.night || false); def.setup(m); game.m = m;
   say(`${def.name}: ${def.brief}`, 7);
 }
 // ---- Recorded route ----
@@ -2534,6 +2726,21 @@ function parseRoute(text) {
     const map = i => { while (i > 0 && idx[i] === undefined) i--; return idx[i] || 0; };
     return { P: P2, Q: Q2, V: V2, iMark: iMark < 0 ? -1 : map(iMark), iAir: rolled ? map(iAir) : 0 };
   } catch (e) { return null; }
+}
+// The river gorge's middle line from the sea to its head, a point every 200 m going north: found by looking for the lowest
+// ground near where the last point was, because the terrain's warp moves it off the formula that cut it.
+let gorgeCache = null;
+function gorgeLine() {
+  if (gorgeCache) return gorgeCache;
+  const P = []; let last = 1250, span = 800;
+  for (let z = 13400; z >= -11200; z -= 200) {
+    let bx = last, bh = 1e9;
+    for (let x = last - span; x <= last + span; x += 20) { const h = groundAt(x, z); if (h < bh - 0.01) { bh = h; bx = x; } }
+    let x1 = bx; while (x1 < last + span && groundAt(x1 + 20, z) < bh + 3) x1 += 20;
+    last = (bx + x1) / 2; span = 400; P.push(new V3(last, bh, z));
+  }
+  for (let pass = 0; pass < 2; pass++) { const o = P.map((v) => v.x); for (let k = 1; k < P.length - 1; k++) P[k].x = (o[k - 1] + 2 * o[k] + o[k + 1]) / 4; }
+  return gorgeCache = P;
 }
 function missionUpdate(dt) { const m = game.m; m.t += dt; m.def.update(m, dt); }
 // Skills are short drills; missions are the set pieces. Each list unlocks in its own order.
@@ -2727,7 +2934,7 @@ function aiUpdate(e, dt) {
     ai.seenT += dt; c.flare = ai.seenT > 1.3 - ai.skill && e.inbound.p.distanceToSquared(e.pos) < 1800 * 1800;
   } else ai.seenT = 0;
   // The same rule the escorts fight by: a bandit who sits close behind an escort for long enough gets him.
-  if (p.escort) { ai.winT = dist < 700 && fwd.dot(toP) > 0.87 ? (ai.winT || 0) + dt : 0; if (ai.winT > 3.5) { ai.winT = 0; kill(p); } }
+  if (p.escort) { ai.winT = dist < (ai.winR || 700) && fwd.dot(toP) > 0.87 ? (ai.winT || 0) + dt : 0; if (ai.winT > (ai.winNeed || 3.5)) { ai.winT = 0; kill(p); } }
   // Against a bomber a fighter makes one firing pass and then runs out to set up the next, so the bomber is hit in
   // bursts with a breather between and never has someone parked behind it that it cannot shake.
   if (p.spec.engines && ai.state === 'attack') {
@@ -2921,6 +3128,7 @@ function updateBombs(dt) {
     const d = b.p.distanceTo(player.pos); sound.burst(90, 1.6, clamp(1.4 - d / 2500, 0.1, 1), 'lowpass'); if (d < 600) game.shake = Math.max(game.shake, 0.5);
     if (game.tgt && hdist(b.p, game.tgt.pos) < TGT_R) targetHit();
     for (const t of depots) if (!t.dead && hdist(b.p, t.pos) < TGT_R) depotHit(t);
+    if (game.mode === 'mission' && game.m && game.m.onBomb && game.state === 'play') game.m.onBomb(b.p);
   }
   for (const t of depots) if (t.dead && Math.random() < dt * 10) {
     _a.set((Math.random() - 0.5) * 120, 6, (Math.random() - 0.5) * 120).add(t.pos);
@@ -3499,7 +3707,7 @@ function drawHUD() {
       }
       for (const fr of friends) if (fr.alive) { const [X, Y] = at(fr.pos), big = fr.spec.engines ? 3.5 : 2; hud.fillStyle = '#6ab8ff'; hud.fillRect(X - big, Y - big, big * 2, big * 2); }
       hud.strokeStyle = '#ffe27a'; hud.lineWidth = 1.5;
-      const marks = depots.filter((t) => !t.dead).map((t) => t.pos); if (mm.nav && !marks.includes(mm.nav)) marks.push(mm.nav);
+      const marks = depots.filter((t) => !t.dead).map((t) => t.pos); if (mm.nav && !marks.includes(mm.nav)) marks.push(mm.nav); if (mm.marks) marks.push(...mm.marks);
       for (const q of marks) { const [X, Y] = at(q); hud.beginPath(); hud.moveTo(X, Y - 5); hud.lineTo(X + 5, Y); hud.lineTo(X, Y + 5); hud.lineTo(X - 5, Y); hud.closePath(); hud.stroke(); }
       hud.restore(); hud.fillStyle = HUDC; hud.strokeStyle = HUDC; hud.lineWidth = 1.5;
       hud.beginPath(); hud.moveTo(x0, y0 - 6); hud.lineTo(x0 + 4, y0 + 5); hud.lineTo(x0 - 4, y0 + 5); hud.closePath(); hud.fill();
@@ -3586,7 +3794,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Test hooks: lets the sim be stepped without rendering.
-window.sim = { loadRoute, THREE, kill, particles, TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, CARRIER, depots, depotHit, setNight, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
+window.sim = { gorgeLine, props, bombs, dropBomb, loadRoute, THREE, kill, particles, TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, CARRIER, depots, depotHit, setNight, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
 </script>
 </body>
 </html>
