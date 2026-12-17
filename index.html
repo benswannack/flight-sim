@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec f · Bf 109</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec g · Lancaster and Typhoon</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -432,6 +432,8 @@ const world = {};
 const SKINS = {
   spitfire: { a: 0x4b5839, b: 0x687174, under: 0xa9b5bb, scale: 0.2, hard: true, water: -0.14 },
   bf109: { a: 0x5f6965, b: 0x858d90, under: 0xa5c0cc, scale: 0.45, water: -0.12 },   // grey mottle over pale blue
+  lancaster: { a: 0x4a5038, b: 0x5e5240, under: 0x131416, scale: 0.07, hard: true, water: 0.55 },   // night bomber: black to well up the sides
+  typhoon: { a: 0x8a929a, b: 0x949ca4, under: 0x98a0a8, scale: 0.1, water: -3 },   // one pale grey
   phantom: { a: 0x8a9298, b: 0x99a1a6, under: 0xd4d6d2, scale: 0.12, water: -0.3 },   // grey over white
   tornado: { a: 0x4b584a, b: 0x5c666b, under: 0x586268, scale: 0.13, hard: true, water: -3 },   // green and grey all round
   tomcat: { a: 0x858d95, b: 0x9aa2aa, under: 0xb4bac0, scale: 0.13, water: -0.4, spine: 2.4 },
@@ -505,6 +507,8 @@ function planeSkin(spec, enemy) {
   const M = {
     spitfire: { wing: [3.9, 0.15, 0.62], under: [3.6, 0.1, 0.5], fus: [2.3, 0.08, 0.36], fin: [4.75, 5.45, 0.5, 1.1] },
     bf109: { wing: [3.3, -0.1, 0.5], under: [3.3, -0.1, 0.5], fus: [2.2, 0.08, 0.32], fin: [4.9, 5.5, 0.1, 1.34] },
+    lancaster: { wing: [11.5, -0.5, 1.1], under: [11.5, -0.5, 1.1], fus: [5.0, 0.15, 0.55], fin: [8.5, 9.55, 1.3, 1.95] },
+    typhoon: { wing: [3.5, 3.7, 0.34], under: [3.5, 3.7, 0.34], fus: [-1.9, 0.15, 0.22], fin: [5.7, 6.95, 2.95, 3.3] },
     phantom: { wing: [4.5, 2.75, 0.42], under: [4.5, 2.75, 0.42], fus: [1.6, 0.05, 0.34], fin: [7.75, 9.1, 2.72, 3.0] },
     tornado: { wing: [5.0, 1.0, 0.36], under: [5.0, 1.0, 0.36], fus: [-1.3, 0.25, 0.27], fin: [5.5, 6.2, 2.5, 2.85] },
     tomcat: { wing: [6.6, 1.3, 0.5], under: [6.6, 1.3, 0.5], fus: [-5.9, -0.1, 0.3], fin: [7.9, 8.9, 3.0, 3.3] },
@@ -521,6 +525,8 @@ function planeSkin(spec, enemy) {
     if (enemy) disc(g, cx, cy, r, [[1, YEL], [0.74, RED]]);
     else if (spec.id === 'hawk') disc(g, cx, cy, r, [[1, WHITE], [0.9, BLUE], [0.6, WHITE], [0.3, RED]]);
     else if (spec.id === 'mig15') { g.fillStyle = css(RED); g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, rr = (i % 2 ? 0.4 : 1) * r * s; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.fill(); }
+    else if (spec.id === 'lancaster') { if (kind !== 'under') disc(g, cx, cy, r, kind === 'top' ? [[1, BLUE], [0.42, RED]] : [[1, YEL], [0.84, BLUE], [0.52, WHITE], [0.3, RED]]); }   // none on the black underside
+    else if (spec.id === 'typhoon') disc(g, cx, cy, r, [[1, 0x6d83ad], [0.45, 0xc58c92]]);   // washed-out blue and pink
     else if (spec.id === 'bf109') { for (const [k, col] of [[1, WHITE], [0.72, 0x111111]]) { rect(g, cx - r * s, cy - r * 0.36 * k * s, 2 * r, 0.72 * r * k, col); rect(g, cx - r * 0.36 * k * s, cy - r * s, 0.72 * r * k, 2 * r, col); } }   // black cross edged in white
     else if (spec.id === 'fokker') { rect(g, cx - r * s, cy - r * s, 2 * r, 2 * r, WHITE); rect(g, cx - r * 0.88 * s, cy - r * 0.24 * s, 1.76 * r, 0.48 * r, 0x111111); rect(g, cx - r * 0.24 * s, cy - r * 0.88 * s, 0.48 * r, 1.76 * r, 0x111111); }
     else if (spec.id === 'harrier' || spec.id === 'vulcan' || spec.id === 'tornado') disc(g, cx, cy, r, [[1, BLUE], [0.45, RED]]);
@@ -540,6 +546,15 @@ function planeSkin(spec, enemy) {
     label('H', 1.55, 0.1, 0.55, 0xb4c2b0); label('V', 3.1, 0.12, 0.55, 0xb4c2b0);
     streak(side, X(-1.6), Y(0.14), X(1.3), Y(0.2), 0.2, 0.5);   // exhaust stain
     for (const sx of [-1, 1]) streak(top, X(sx * 2.1), (-0.9 + L / 2) * s, X(sx * 2.1), (0.4 + L / 2) * s, 0.14, 0.45);   // cannon soot
+  } else if (spec.id === 'lancaster') {
+    [RED, WHITE, BLUE].forEach((col, i) => rect(side, X(f0 + (fw * i) / 3), Y(fy0), fw / 3, fy1 - fy0, col));
+    label('HA', 2.9, 0.15, 0.95, 0x8f2a2a); label('V', 6.7, 0.2, 0.95, 0x8f2a2a);
+    for (const sx of [-1, 1]) for (const x of [3.6, 7.4]) streak(top, X(sx * x), (-1.5 + L / 2) * s, X(sx * x), (1.6 + L / 2) * s, 0.5, 0.5);   // exhaust stains over the wing
+  } else if (spec.id === 'typhoon') {
+    rect(side, X(f0), Y(fy0), fw, fy1 - fy0, 0x23272c); label('XI', 5.9, 2.3, 0.45, 0x59626b);
+    rect(side, X(-L / 2), 0, L / 2 - 6.6, SIDE_H, 0x6a727a, 0.5); rect(top, 0, 0, L, L / 2 - 6.6, 0x6a727a, 0.5); rect(bot, 0, 0, L, L / 2 - 6.6, 0x6a727a, 0.5);   // radome
+    for (const sx of [-1, 1]) rect(top, X(sx * 5.4) - 0.04 * s, (4.4 + L / 2) * s, 0.08, 0.6, sx < 0 ? RED : 0x2f8a4a);
+    streak(side, X(6.3), Y(0.05), X(7.8), Y(0.05), 0.6, 0.35);
   } else if (spec.id === 'bf109') {
     rect(side, X(f0), Y(fy0), fw, fy1 - fy0, YEL);   // yellow rudder and a yellow panel under the nose
     rect(side, X(-3.6), Y(-0.62), 1.7, 0.42, YEL);
@@ -792,6 +807,52 @@ function makeModel(spec, enemy) {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1.52, 24), new THREE.MeshBasicMaterial({ color: 0x9aa4ad, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
     prop.add(disc); grp.add(prop);
     grp.userData.prop = prop; grp.userData.propDisc = disc;
+  } else if (spec.id === 'lancaster') {
+    const wt = [0.9, 0.16], tt = [0.3, 0.14], wy = 0.2, te = (x) => 1.7 - Math.max(0, x - 4.5) * 0.095, le = (x) => -3.4 + Math.max(0, x - 4.5) * 0.162;
+    // A long slab-sided box with glasshouses at nose, back and tail, four engines on a broad wing and a fin on each end of the tailplane.
+    body([[-10.5, 0.3, 0.5, -0.3], [-9.8, 0.75, 0.9, -0.1, 3], [-8, 0.9, 1.2, 0, 4], [-4, 0.92, 1.3, 0, 4], [3, 0.9, 1.25, 0, 4], [7, 0.7, 1.0, 0.15, 3.5], [10, 0.45, 0.7, 0.3, 3], [10.6, 0.3, 0.45, 0.35]], 0, 16);
+    canopy([[-8.7, 0.4, 0.02, 1.1], [-8.1, 0.62, 0.55, 1.1, 4], [-6.2, 0.62, 0.55, 1.15, 4], [-5.4, 0.4, 0.1, 1.2, 3]], [-8.1, -7.15, -6.2]);
+    for (const [y, z, r] of [[0.0, -10.45, 0.55], [-0.62, -10.2, 0.5], [1.35, 2.6, 0.55], [0.4, 10.75, 0.5]]) add(new THREE.SphereGeometry(r, 8, 6), glass, 0, y, z);   // nose turret, bomb aimer's blister, mid-upper and tail turrets
+    for (const sx of [-1, 1]) { add(tube(0.03, 0.03, 0.9, 6), dark, sx * 0.12, 0.05, -11.2); add(tube(0.03, 0.03, 0.9, 6), dark, sx * 0.14, 0.4, 11.5); add(tube(0.03, 0.03, 0.8, 6), dark, sx * 0.12, 1.5, 3.3); }
+    pair([[0.9, -3.4], [4.5, -3.4], [15.0, le(15)], [15.5, -1.2], [15.5, 0.3], [15.0, te(15)], [15.0, te(15) - 0.6], [10, te(10) - 0.6], [10, te(10)], [4.5, 1.7], [0.9, 1.7]], wy, wt);
+    hinge([[10.03, te(10) - 0.6], [14.97, te(15) - 0.6], [14.97, te(15)], [10.03, te(10)]], wy, wt, { roll: 0.3 });
+    hinge([[1.2, 1.0], [9.5, 0.55], [9.5, 1.2], [1.2, 1.65]], wy - 0.5, [0.05, 0.05], { flap: 0.8, tucked: true }, underM);
+    pair([[0.4, 8.3], [5, 8.6], [5, 9.6], [0.4, 9.6]], 0.55, tt);
+    hinge([[0.4, 9.6], [4.9, 9.6], [4.9, 10.3], [0.4, 10.4]], 0.55, tt, { elev: 0.4 });
+    add(new THREE.BoxGeometry(1.5, 0.3, 9.5), skin.under, 0, -1.3, -1.5);   // bomb bay doors
+    const props = [];
+    for (const sx of [-1, 1]) {
+      fin([[8.4, -0.7], [8.05, 0.6], [8.5, 2.3], [9.2, 2.75], [9.6, 2.75], [9.6, -0.95], [8.9, -1.05]], sx * 5, 0.16);
+      rudder([[9.6, -0.95], [9.6, 2.75], [10.1, 2.6], [10.5, 1.5], [10.4, 0], [10.0, -0.95]], sx * 5, 0.14);
+      for (const x of [3.6, 7.4]) { const z = le(x) + 0.2;
+        body([[z - 2.5, 0.42, 0.5, -0.05, 3], [z - 1.2, 0.5, 0.64, -0.1, 3], [z + 1.6, 0.5, 0.6, -0.1, 3], [z + 4.2, 0.28, 0.3, 0, 3]], sx * x, 10);
+        add(cone(0.3, 0.8), dark, sx * x, -0.05, z - 2.9);
+        const pg = new THREE.Group(); pg.position.set(sx * x, -0.05, z - 2.6);
+        for (let i = 0; i < 3; i++) { const a = (i * Math.PI * 2) / 3, b = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.9, 0.04), dark); b.position.set(Math.sin(a) * 1.0, Math.cos(a) * 1.0, 0); b.rotation.z = -a; pg.add(b); }
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(1.95, 24), new THREE.MeshBasicMaterial({ color: 0x9aa4ad, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
+        pg.add(disc); grp.add(pg); props.push({ prop: pg, disc });
+      }
+    }
+    grp.userData.props = props;
+  } else if (spec.id === 'typhoon') {
+    const wt = [0.26, 0.06], tt = [0.08, 0.05], wy = -0.15, te = (x) => 5.4 - (x - 0.9) * 0.066;
+    // A tailless delta with small foreplanes beside the cockpit and a square intake under the chin.
+    body([[-8, 0.03, 0.03, -0.1], [-7.2, 0.28, 0.28, -0.05], [-6, 0.45, 0.48, 0], [-4.6, 0.6, 0.65, 0.08, 2.4], [-3, 0.72, 0.72, 0.1, 2.6], [-1, 0.85, 0.7, 0.05, 3], [2, 0.95, 0.66, 0.02, 3.5], [5, 0.95, 0.62, 0.02, 3.5], [6.9, 0.86, 0.55, 0.05, 3]]);
+    body([[-3.6, 0.62, 0.3, -0.72, 5], [-2, 0.66, 0.36, -0.74, 5], [1, 0.7, 0.34, -0.6, 4], [3.5, 0.5, 0.15, -0.5, 4]], 0, 10);
+    add(new THREE.PlaneGeometry(1.14, 0.5), hole, 0, -0.72, -3.62);
+    add(tube(0.018, 0.03, 0.8, 6), metal, 0, -0.1, -8.35);
+    canopy([[-5.6, 0.08, 0.02, 0.42], [-5.1, 0.32, 0.4, 0.5, 2.4], [-4.3, 0.42, 0.58, 0.6, 2.4], [-3.4, 0.44, 0.6, 0.68, 2.4], [-2.5, 0.36, 0.42, 0.7, 2.4], [-1.6, 0.14, 0.1, 0.7]], [-5.1, -2.6]);
+    hinge([[0.62, -4.1], [2.15, -3.45], [2.15, -3.15], [0.62, -3.3], [0.62, -4.6]], 0.3, tt, { elev: -0.4 });   // foreplanes: nose-up is leading edge up, the opposite of a tailplane
+    pair([[0.9, -2.0], [5.45, 4.3], [5.45, te(5.45)], [5.3, te(5.3)], [5.3, te(5.3) - 0.7], [1.2, te(1.2) - 0.7], [1.2, te(1.2)], [0.9, te(0.9)]], wy, wt);
+    hinge([[1.23, te(1.23) - 0.7], [3.2, te(3.2) - 0.7], [3.2, te(3.2)], [1.23, te(1.23)]], wy, wt, { flap: 0.4, elev: 0.3 });
+    hinge([[3.26, te(3.26) - 0.7], [5.27, te(5.27) - 0.7], [5.27, te(5.27)], [3.26, te(3.26)]], wy, wt, { roll: 0.3, elev: 0.2 });
+    fin([[2.2, 0.6], [3.6, 0.7], [6.0, 3.4], [7.0, 3.4], [6.96, 3.0], [6.4, 3.0], [6.4, 0.8], [6.85, 0.8], [6.8, 0.6]], 0, 0.14);
+    rudder([[6.4, 0.8], [6.4, 3.0], [6.96, 3.0], [6.85, 0.8]], 0, 0.12);
+    for (const sx of [-1, 1]) {
+      add(tube(0.4, 0.46, 0.9), dark, sx * 0.48, 0.05, 7.3);
+      glow(0.38, sx * 0.48, 0.05, 7.76);
+      add(tube(0.1, 0.1, 2.4, 8), skin.paint, sx * 5.5, wy, 4.4);   // wingtip pods
+    }
   } else if (spec.id === 'mig15') {
     const wt = [0.22, 0.08], tt = [0.08, 0.05];
     body([[-5.0, 0.5, 0.5, 0], [-4.2, 0.68, 0.7, 0], [-2, 0.75, 0.78, 0], [0.5, 0.75, 0.78, 0], [2.8, 0.6, 0.62, 0.05], [4.6, 0.42, 0.42, 0.1]]);
@@ -1030,6 +1091,23 @@ function makeModel(spec, enemy) {
 // for the F-16 and scaled from those by mass and size for the others. Drag is not entered: derive() solves it from top speed.
 // Body axes: forward −Z, right +X, up +Y. So +ω.x pitches up, +ω.y yaws left, +ω.z rolls left.
 const PLANES = {
+  typhoon: {
+    name: 'Typhoon', full: 'Eurofighter Typhoon', blurb: 'Modern delta with foreplanes. The best turner of the jets, supersonic without afterburner, six missiles.',
+    colors: [0x8a929a, 0x949ca4],
+    // Inertias scaled from published F-16 figures by mass and size. `tail` stands for the elevons at the back of the delta.
+    // The engine loses less thrust with speed than the older jets' (`lapse`), which is what lets it cruise supersonic dry.
+    mass: 16000, I: [150000, 170000, 30000], span: 10.95, length: 16,
+    wing: { S: 51.2, AR: 2.34, e: 0.85, stall: 0.5, inc: 0, z: 0.15 }, dihedral: 0,
+    tail: { S: 9, cla: 3.0, arm: 5.0 }, fin: { S: 6, cla: 2.8, arm: 5.2, h: 1.6 },
+    thrust: { mil: 120000, ab: 190000, lapse: 0.15, spool: 0.3 },
+    topSpeed: { mil: 370, ab: 450 },
+    limits: { g: 11, pitchRate: 0.58, rollRate: 4.4, rollVref: 150 },
+    sideArea: 2.6, vertArea: 2.6, brakeArea: 2.0, grip: 2.0, bleed: { area: 20, from: 215, full: 290 },
+    gun: { name: 'Mauser 27 mm', rounds: 150, rof: 28, speed: 1025, dmg: 22, spread: 0.004 },
+    gear: { main: [2.0, -2.0, 1.2], nose: [0, -2.0, -4.2], belly: -1.05, tipY: -0.1, maxSink: 8, area: 1.2, fold: { main: 'fwd', nose: 'aft' }, top: -0.5 },
+    stores: { type: 'ir', n: 6, at: [[4.4, -0.5, 3.8], [-4.4, -0.5, 3.8], [3.2, -0.5, 3.0], [-3.2, -0.5, 3.0], [1.15, -0.75, 2.2], [-1.15, -0.75, 2.2]] }, flares: 40,
+    hp: 120, hitRadius: 8, cruise: 220, cam: { h: 5.2, d: 26, eye: [0, 1.1, -4.4] },
+  },
   phantom: {
     name: 'Phantom', full: 'F-4 Phantom', blurb: 'Big twin-engine brute of the 1960s and 70s. Fast, strong and turns hard, scrubbing speed as it goes. Afterburner, four missiles.',
     colors: [0x8a9298, 0x99a1a6],
@@ -1133,6 +1211,23 @@ const PLANES = {
     gear: { main: [1.5, -1.6, -0.9], nose: [0, -0.55, 4.7], belly: -0.7, tipY: 0.2, maxSink: 6.5, area: 0.5, fold: { main: 'out', nose: 'fixed' }, top: -0.5 },
     stores: { type: 'none', n: 0, at: [] }, flares: 0,
     hp: 65, hitRadius: 5, cruise: 112, foe: 'spitfire', cam: { h: 3.2, d: 14.5, eye: [0, 0.78, 0.4] },
+  },
+  lancaster: {
+    name: 'Lancaster', full: 'Avro Lancaster', blurb: 'Four-engine night bomber of WWII. Slow and heavy with a big bomb load; gunners in the tail and on its back shoot at whatever follows.',
+    colors: [0x4a5038, 0x5e5240],
+    // Inertias estimated from mass and size, with the engines out on the wing. Taildragger: "nose" is the tail wheel.
+    mass: 25000, I: [550000, 1200000, 700000], span: 31.1, length: 21.1,
+    wing: { S: 120, AR: 8.0, e: 0.85, stall: 0.3, inc: 0.04, z: 0.6 }, dihedral: 0.05,
+    tail: { S: 22, cla: 3.2, arm: 10.5 }, fin: { S: 12, cla: 2.6, arm: 10.5, h: 1.0 },
+    thrust: { power: 3800000, eta: 0.8, static: 95000, spool: 0.5 },
+    topSpeed: { mil: 130 },
+    limits: { g: 3.5, pitchRate: 0.3, rollRate: 0.9, rollVref: 80 },
+    sideArea: 9, vertArea: 9, brakeArea: 5,
+    gun: { name: 'none', rounds: 0, rof: 1, speed: 800, dmg: 0, spread: 0 },
+    turret: { range: 700, rof: 10, speed: 750, dmg: 4 },
+    gear: { main: [3.6, -3.3, -1.2], nose: [0, -1.2, 9.0], belly: -1.5, tipY: 0.4, maxSink: 6, area: 4, fold: { main: 'aft', nose: 'fixed' }, top: -0.7, wheel: 1.6 },
+    stores: { type: 'bomb', n: 14, at: [] }, flares: 0,
+    hp: 280, hitRadius: 13, cruise: 95, foe: 'bf109', escort: 'spitfire', armour: 0.5, engines: 4, cam: { h: 9, d: 46, eye: [0, 1.45, -7.4] },
   },
   camel: {
     name: 'Camel', full: 'Sopwith Camel', blurb: 'Bright green 1917 biplane. Very slow, turns on a sixpence, two small machine guns. Wheels stay down.',
@@ -3599,14 +3694,14 @@ function updateCamera(dt) {
     if (ud.nozzles.length) for (const nz of ud.nozzles) nz.rotation.x = ac.spec.vtol.angle * ac.sweep;
     ac.mesh.userData.stores.forEach((st, i) => { st.visible = i < ac.msl; });
     for (const gl of ac.mesh.userData.glows) gl.scale.setScalar(0.35 + Math.min(ac.thr, 1) * 0.55 + Math.max(0, ac.thr - 1) * 1.2);
-    const prop = ac.mesh.userData.prop;
-    if (prop) {
-      // Blades are visible at idle and fade into a disc as revs rise.
-      const revs = ac.alive ? 0.25 + 0.75 * ac.thr : 0.03;
+    const ud2 = ac.mesh.userData, props = ud2.props || (ud2.prop ? [{ prop: ud2.prop, disc: ud2.propDisc }] : []);
+    props.forEach(({ prop, disc }, i) => {
+      // Blades are visible at idle and fade into a disc as revs rise. A stopped engine's propeller barely turns.
+      const revs = ac.alive && i >= (ac.engOut || 0) ? 0.25 + 0.75 * ac.thr : 0.03;
       prop.rotation.z -= revs * 50 * dt;
-      ac.mesh.userData.propDisc.material.opacity = 0.22 * revs;
-      for (const b of prop.children) if (b !== ac.mesh.userData.propDisc) b.visible = revs < 0.5;
-    }
+      disc.material.opacity = 0.22 * revs;
+      for (const b of prop.children) if (b !== disc) b.visible = revs < 0.5;
+    });
   }
   const speedRatio = player.speed / player.spec.vRef, lowAgl = player.pos.y - groundAt(player.pos.x, player.pos.z);
   const rush = player.alive && !player.onGround ? smoothstep(0.4, 1, speedRatio) * smoothstep(150, 20, lowAgl) : 0;   // fast and low
