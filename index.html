@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec e · Phantom and Tornado</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec f · Bf 109</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -431,6 +431,7 @@ const world = {};
 // That is how mid-90s flight sims textured aircraft, and it keeps camouflage continuous across separate parts.
 const SKINS = {
   spitfire: { a: 0x4b5839, b: 0x687174, under: 0xa9b5bb, scale: 0.2, hard: true, water: -0.14 },
+  bf109: { a: 0x5f6965, b: 0x858d90, under: 0xa5c0cc, scale: 0.45, water: -0.12 },   // grey mottle over pale blue
   phantom: { a: 0x8a9298, b: 0x99a1a6, under: 0xd4d6d2, scale: 0.12, water: -0.3 },   // grey over white
   tornado: { a: 0x4b584a, b: 0x5c666b, under: 0x586268, scale: 0.13, hard: true, water: -3 },   // green and grey all round
   tomcat: { a: 0x858d95, b: 0x9aa2aa, under: 0xb4bac0, scale: 0.13, water: -0.4, spine: 2.4 },
@@ -503,6 +504,7 @@ function planeSkin(spec, enemy) {
   // Markings. Friendly types carry their own; every enemy carries the same red disc in a yellow ring and a red fin band.
   const M = {
     spitfire: { wing: [3.9, 0.15, 0.62], under: [3.6, 0.1, 0.5], fus: [2.3, 0.08, 0.36], fin: [4.75, 5.45, 0.5, 1.1] },
+    bf109: { wing: [3.3, -0.1, 0.5], under: [3.3, -0.1, 0.5], fus: [2.2, 0.08, 0.32], fin: [4.9, 5.5, 0.1, 1.34] },
     phantom: { wing: [4.5, 2.75, 0.42], under: [4.5, 2.75, 0.42], fus: [1.6, 0.05, 0.34], fin: [7.75, 9.1, 2.72, 3.0] },
     tornado: { wing: [5.0, 1.0, 0.36], under: [5.0, 1.0, 0.36], fus: [-1.3, 0.25, 0.27], fin: [5.5, 6.2, 2.5, 2.85] },
     tomcat: { wing: [6.6, 1.3, 0.5], under: [6.6, 1.3, 0.5], fus: [-5.9, -0.1, 0.3], fin: [7.9, 8.9, 3.0, 3.3] },
@@ -519,6 +521,7 @@ function planeSkin(spec, enemy) {
     if (enemy) disc(g, cx, cy, r, [[1, YEL], [0.74, RED]]);
     else if (spec.id === 'hawk') disc(g, cx, cy, r, [[1, WHITE], [0.9, BLUE], [0.6, WHITE], [0.3, RED]]);
     else if (spec.id === 'mig15') { g.fillStyle = css(RED); g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, rr = (i % 2 ? 0.4 : 1) * r * s; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.fill(); }
+    else if (spec.id === 'bf109') { for (const [k, col] of [[1, WHITE], [0.72, 0x111111]]) { rect(g, cx - r * s, cy - r * 0.36 * k * s, 2 * r, 0.72 * r * k, col); rect(g, cx - r * 0.36 * k * s, cy - r * s, 0.72 * r * k, 2 * r, col); } }   // black cross edged in white
     else if (spec.id === 'fokker') { rect(g, cx - r * s, cy - r * s, 2 * r, 2 * r, WHITE); rect(g, cx - r * 0.88 * s, cy - r * 0.24 * s, 1.76 * r, 0.48 * r, 0x111111); rect(g, cx - r * 0.24 * s, cy - r * 0.88 * s, 0.48 * r, 1.76 * r, 0x111111); }
     else if (spec.id === 'harrier' || spec.id === 'vulcan' || spec.id === 'tornado') disc(g, cx, cy, r, [[1, BLUE], [0.45, RED]]);
     else if (spec.id === 'phantom') { g.fillStyle = css(WHITE); g.fillRect(cx - r * 2 * s, cy - r * 0.3 * s, r * 4 * s, r * 0.6 * s); disc(g, cx, cy, r, [[1, BLUE], [0.4, WHITE]]); }
@@ -537,6 +540,11 @@ function planeSkin(spec, enemy) {
     label('H', 1.55, 0.1, 0.55, 0xb4c2b0); label('V', 3.1, 0.12, 0.55, 0xb4c2b0);
     streak(side, X(-1.6), Y(0.14), X(1.3), Y(0.2), 0.2, 0.5);   // exhaust stain
     for (const sx of [-1, 1]) streak(top, X(sx * 2.1), (-0.9 + L / 2) * s, X(sx * 2.1), (0.4 + L / 2) * s, 0.14, 0.45);   // cannon soot
+  } else if (spec.id === 'bf109') {
+    rect(side, X(f0), Y(fy0), fw, fy1 - fy0, YEL);   // yellow rudder and a yellow panel under the nose
+    rect(side, X(-3.6), Y(-0.62), 1.7, 0.42, YEL);
+    label('8', 0.95, 0.1, 0.55, WHITE);
+    streak(side, X(-1.9), Y(0.1), X(1.2), Y(0.16), 0.22, 0.55);   // exhaust stain
   } else if (spec.id === 'mig15') {
     rect(side, X(-L / 2), 0, L / 2 - 4.55, SIDE_H, RED);   // red nose ring
     label('808', -3.6, 0.0, 0.5, RED);
@@ -755,6 +763,33 @@ function makeModel(spec, enemy) {
     const prop = new THREE.Group(); prop.position.set(0, 0, -3.85);
     for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.6, 0.04), dark); b.position.set(Math.sin(i * Math.PI / 2) * 0.85, Math.cos(i * Math.PI / 2) * 0.85, 0); b.rotation.z = -i * Math.PI / 2; prop.add(b); }
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1.65, 24), new THREE.MeshBasicMaterial({ color: 0x9aa4ad, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
+    prop.add(disc); grp.add(prop);
+    grp.userData.prop = prop; grp.userData.propDisc = disc;
+  } else if (spec.id === 'bf109') {
+    const wt = [0.26, 0.06], tt = [0.08, 0.05], wy = -0.45, te = (x) => 1.05 - (x - 0.3) * 0.1075;
+    // Smaller and more angular than the Spitfire: slab sides, a straight tapered wing with rounded tips, a heavy framed hood.
+    body([[-3.6, 0.3, 0.33, 0, 2.4], [-3.1, 0.42, 0.48, -0.02, 2.6], [-1.5, 0.45, 0.56, -0.02, 2.8], [-0.2, 0.44, 0.6, 0, 2.8], [1, 0.4, 0.56, 0.02, 2.6], [3, 0.24, 0.38, 0.08, 2.4], [4.6, 0.1, 0.22, 0.16], [5.3, 0.03, 0.1, 0.2]]);
+    add(cone(0.3, 0.9), flat(enemy ? 0x8a2a2a : 0x23272b), 0, 0, -4.05);   // spinner, with the cannon firing through its centre
+    add(tube(0.04, 0.04, 0.3, 6), dark, 0, 0, -4.55);
+    canopy([[-0.5, 0.14, 0.02, 0.54], [-0.15, 0.28, 0.4, 0.54, 4], [0.9, 0.3, 0.42, 0.54, 4], [1.5, 0.2, 0.18, 0.5, 3]], [-0.15, 0.38, 0.9]);
+    add(new THREE.BoxGeometry(0.03, 0.45, 0.07), metal, 0, 1.0, 1.1);   // aerial mast
+    pair([[0.3, -1.15], [4.2, -0.72], [4.75, -0.45], [4.96, 0.0], [4.85, 0.4], [4.6, te(4.6)], [4.6, te(4.6) - 0.35], [2.7, te(2.7) - 0.35], [2.7, te(2.7)], [0.3, 1.05]], wy, wt);
+    hinge([[2.7, te(2.7) - 0.35], [4.6, te(4.6) - 0.35], [4.6, te(4.6)], [2.7, te(2.7)]], wy, wt, { roll: 0.35 });
+    hinge([[0.7, 0.62], [2.6, 0.42], [2.6, 0.78], [0.7, 0.98]], wy - 0.14, [0.04, 0.04], { flap: 0.9, tucked: true }, underM);
+    pair([[0.05, 4.2], [1.2, 4.38], [1.5, 4.6], [1.5, 4.8], [0.05, 4.8]], 0.5, tt);   // tailplane part way up the fin
+    hinge([[0.05, 4.8], [1.5, 4.8], [1.35, 5.15], [0.05, 5.2]], 0.5, tt, { elev: 0.45 });
+    fin([[3.9, 0.25], [4.6, 1.28], [4.9, 1.34], [4.9, 0.25]], 0, 0.1);
+    rudder([[4.9, 0.1], [4.9, 1.34], [5.15, 1.36], [5.48, 0.9], [5.38, 0.1]], 0, 0.1);
+    add(new THREE.BoxGeometry(0.5, 0.22, 1.0), skin.under, 0, -0.62, -2.5);   // oil cooler under the nose
+    for (const sx of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.06, 0.09, 1.2), dark, sx * 0.46, 0.1, -2.2);        // exhaust stacks
+      add(new THREE.BoxGeometry(0.75, 0.2, 1.0), skin.under, sx * 1.5, wy - 0.2, 0.35);   // shallow radiators under the wing roots
+      add(new THREE.BoxGeometry(0.72, 0.16, 0.02), hole, sx * 1.5, wy - 0.2, -0.16);
+      add(tube(0.03, 0.03, 0.9, 6), dark, sx * 0.17, 0.52, -1.5);                      // machine guns in the cowl top
+    }
+    const prop = new THREE.Group(); prop.position.set(0, 0, -3.72);
+    for (let i = 0; i < 3; i++) { const a = (i * Math.PI * 2) / 3, b = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.5, 0.04), dark); b.position.set(Math.sin(a) * 0.8, Math.cos(a) * 0.8, 0); b.rotation.z = -a; prop.add(b); }
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(1.52, 24), new THREE.MeshBasicMaterial({ color: 0x9aa4ad, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
     prop.add(disc); grp.add(prop);
     grp.userData.prop = prop; grp.userData.propDisc = disc;
   } else if (spec.id === 'mig15') {
@@ -1080,7 +1115,24 @@ const PLANES = {
     // apart than the real aircraft's: at the true 1.7 m a touchdown with any bank or drift tipped it onto a wingtip.
     gear: { main: [1.5, -1.6, -0.9], nose: [0, -0.55, 5.0], belly: -0.7, tipY: 0.2, maxSink: 6.5, area: 0.5, fold: { main: 'out', nose: 'fixed' }, top: -0.5 },
     stores: { type: 'none', n: 0, at: [] }, flares: 0,
-    hp: 70, hitRadius: 5, cruise: 110, cam: { h: 3.2, d: 15, eye: [0, 0.8, 0.5] },
+    hp: 70, hitRadius: 5, cruise: 110, foe: 'bf109', cam: { h: 3.2, d: 15, eye: [0, 0.8, 0.5] },
+  },
+  bf109: {
+    name: 'Bf 109', full: 'Messerschmitt Bf 109 G', blurb: 'The Spitfire\'s rival. Smaller, a little faster and quicker in the climb, but it cannot turn with one. A cannon in the nose.',
+    colors: [0x5f6965, 0x858d90],
+    // Inertias scaled from the Spitfire's by mass and span. The smaller wing is the point: it is the faster of the two and
+    // turns wider. Its wheels are 3 m apart for the same reason as the Spitfire's (real: 2 m).
+    mass: 3100, I: [8600, 12000, 3900], span: 9.92, length: 9.0,
+    wing: { S: 16.05, AR: 6.13, e: 0.85, stall: 0.33, inc: 0.03, z: 0.1 }, dihedral: 0.1,
+    tail: { S: 2.8, cla: 3.4, arm: 5.2 }, fin: { S: 1.5, cla: 2.6, arm: 5.2, h: 0.8 },
+    thrust: { power: 1100000, eta: 0.8, static: 13000, spool: 0.7 },
+    topSpeed: { mil: 156 },
+    limits: { g: 7, pitchRate: 0.58, rollRate: 2.1, rollVref: 100 },
+    sideArea: 1.4, vertArea: 1.4, brakeArea: 0.3,
+    gun: { name: 'MG 151 20 mm', rounds: 200, rof: 16, speed: 800, dmg: 19, spread: 0.003 },
+    gear: { main: [1.5, -1.6, -0.9], nose: [0, -0.55, 4.7], belly: -0.7, tipY: 0.2, maxSink: 6.5, area: 0.5, fold: { main: 'out', nose: 'fixed' }, top: -0.5 },
+    stores: { type: 'none', n: 0, at: [] }, flares: 0,
+    hp: 65, hitRadius: 5, cruise: 112, foe: 'spitfire', cam: { h: 3.2, d: 14.5, eye: [0, 0.78, 0.4] },
   },
   camel: {
     name: 'Camel', full: 'Sopwith Camel', blurb: 'Bright green 1917 biplane. Very slow, turns on a sixpence, two small machine guns. Wheels stay down.',
@@ -2376,7 +2428,7 @@ const MISSIONS = [
         if (!m.bandits.length && m.s > m.path.sAmb) {
           m.bc = { s: 0, sv: 105, lean: new V3(), done: false };
           for (let k = 0; k < 2; k++) {
-            const e = spawnEnemy(PLANES.spitfire, m.path.band[k].P[0], m.path.band[k].P[5], 1, { drone: true });
+            const e = spawnEnemy(PLANES.bf109, m.path.band[k].P[0], m.path.band[k].P[5], 1, { drone: true });
             e.hidden = true; ridePath(e, m.path.band[k], m.bc, 0, false); m.bandits.push(e);
           }
         }
