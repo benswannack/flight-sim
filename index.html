@@ -19,7 +19,7 @@
   #modes button, #tabs button { flex: 1; padding: 7px 10px; font: inherit; font-size: 13px; color: #8fa89a; background: rgba(0, 0, 0, 0.4); border: 1px solid #3c6b49; cursor: pointer; }
   #modes button.on, #tabs button.on { color: #0b1a10; background: #7dff9a; border-color: #7dff9a; }
   #planes button, #missionList button { flex: 1 1 30%; text-align: left; padding: 12px 14px; font: inherit; font-size: 13px; line-height: 1.5; color: #d8f5dc; background: rgba(0, 0, 0, 0.4); border: 1px solid #5fdc7a; cursor: pointer; }
-  #planes button { flex: 1 1 21%; padding: 9px 11px; font-size: 12px; }   /* ten types: four to a row so the list fits without scrolling */
+  #planes button { flex: 1 1 21%; padding: 9px 11px; font-size: 12px; }   /* four to a row so the list fits without scrolling */
   #planes button:hover, #missionList button:hover:not(:disabled) { background: rgba(95, 220, 122, 0.18); }
   #missionList button:disabled { opacity: 0.4; cursor: default; }
   #missionList small { float: right; color: #ffe27a; }
@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec d · free play mode</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec e · Phantom and Tornado</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -431,7 +431,8 @@ const world = {};
 // That is how mid-90s flight sims textured aircraft, and it keeps camouflage continuous across separate parts.
 const SKINS = {
   spitfire: { a: 0x4b5839, b: 0x687174, under: 0xa9b5bb, scale: 0.2, hard: true, water: -0.14 },
-  f16: { a: 0x77828f, b: 0x97a2ae, under: 0xa9b3bd, scale: 0.16, water: -0.3, spine: 2.2 },
+  phantom: { a: 0x8a9298, b: 0x99a1a6, under: 0xd4d6d2, scale: 0.12, water: -0.3 },   // grey over white
+  tornado: { a: 0x4b584a, b: 0x5c666b, under: 0x586268, scale: 0.13, hard: true, water: -3 },   // green and grey all round
   tomcat: { a: 0x858d95, b: 0x9aa2aa, under: 0xb4bac0, scale: 0.13, water: -0.4, spine: 2.4 },
   camel: { a: 0x2fb53a, b: 0x3ccb47, under: 0x35c040, scale: 0.2, water: -3 },   // bright green all over
   mig15: { a: 0xb4bac0, b: 0xc6ccd2, under: 0xbcc2c8, scale: 0.15, water: -3 },   // bare metal
@@ -502,7 +503,8 @@ function planeSkin(spec, enemy) {
   // Markings. Friendly types carry their own; every enemy carries the same red disc in a yellow ring and a red fin band.
   const M = {
     spitfire: { wing: [3.9, 0.15, 0.62], under: [3.6, 0.1, 0.5], fus: [2.3, 0.08, 0.36], fin: [4.75, 5.45, 0.5, 1.1] },
-    f16: { wing: [3.0, 2.0, 0.36], under: [3.0, 2.0, 0.36], fus: [-4.9, -0.05, 0.26], fin: [5.55, 6.4, 3.12, 3.4] },
+    phantom: { wing: [4.5, 2.75, 0.42], under: [4.5, 2.75, 0.42], fus: [1.6, 0.05, 0.34], fin: [7.75, 9.1, 2.72, 3.0] },
+    tornado: { wing: [5.0, 1.0, 0.36], under: [5.0, 1.0, 0.36], fus: [-1.3, 0.25, 0.27], fin: [5.5, 6.2, 2.5, 2.85] },
     tomcat: { wing: [6.6, 1.3, 0.5], under: [6.6, 1.3, 0.5], fus: [-5.9, -0.1, 0.3], fin: [7.9, 8.9, 3.0, 3.3] },
     camel: { wing: [3.1, -0.85, 0.52], under: [3.1, -0.4, 0.5], fus: [1.15, 0.05, 0.3], fin: [3.0, 3.5, -0.1, 1.05] },
     mig15: { wing: [3.6, 1.25, 0.48], under: [3.6, 1.25, 0.48], fus: [2.7, 0.1, 0.4], fin: [4.0, 4.6, 2.5, 2.9] },
@@ -518,7 +520,8 @@ function planeSkin(spec, enemy) {
     else if (spec.id === 'hawk') disc(g, cx, cy, r, [[1, WHITE], [0.9, BLUE], [0.6, WHITE], [0.3, RED]]);
     else if (spec.id === 'mig15') { g.fillStyle = css(RED); g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, rr = (i % 2 ? 0.4 : 1) * r * s; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.fill(); }
     else if (spec.id === 'fokker') { rect(g, cx - r * s, cy - r * s, 2 * r, 2 * r, WHITE); rect(g, cx - r * 0.88 * s, cy - r * 0.24 * s, 1.76 * r, 0.48 * r, 0x111111); rect(g, cx - r * 0.24 * s, cy - r * 0.88 * s, 0.48 * r, 1.76 * r, 0x111111); }
-    else if (spec.id === 'harrier' || spec.id === 'vulcan') disc(g, cx, cy, r, [[1, BLUE], [0.45, RED]]);
+    else if (spec.id === 'harrier' || spec.id === 'vulcan' || spec.id === 'tornado') disc(g, cx, cy, r, [[1, BLUE], [0.45, RED]]);
+    else if (spec.id === 'phantom') { g.fillStyle = css(WHITE); g.fillRect(cx - r * 2 * s, cy - r * 0.3 * s, r * 4 * s, r * 0.6 * s); disc(g, cx, cy, r, [[1, BLUE], [0.4, WHITE]]); }
     else if (spec.id === 'sr71') disc(g, cx, cy, r, [[1, RED], [0.78, 0x16181c], [0.3, RED]]);   // thin red ring and dot on black
     else if (spec.id === 'camel') disc(g, cx, cy, r, [[1, WHITE], [0.92, BLUE], [0.62, WHITE], [0.3, RED]]);
     else if (spec.id === 'spitfire') disc(g, cx, cy, r, kind === 'top' ? [[1, BLUE], [0.42, RED]] : kind === 'side' ? [[1, YEL], [0.84, BLUE], [0.52, WHITE], [0.3, RED]] : [[1, BLUE], [0.66, WHITE], [0.34, RED]]);
@@ -543,8 +546,12 @@ function planeSkin(spec, enemy) {
   } else if (spec.id === 'sr71') {
     rect(side, X(f0), Y(fy0), fw, fy1 - fy0, RED);   // one red line across the fins
     rect(side, X(-13.2), Y(0.28), 0.9, 0.06, RED); rect(side, X(3), Y(0.0), 9, 0.05, RED, 0.7);
-  } else if (spec.id === 'harrier' || spec.id === 'vulcan') {
+  } else if (spec.id === 'harrier' || spec.id === 'vulcan' || spec.id === 'tornado') {
     rect(side, X(f0), Y(fy0), fw / 2, fy1 - fy0, RED); rect(side, X(f0 + fw / 2), Y(fy0), fw / 2, fy1 - fy0, BLUE);
+    if (spec.id === 'tornado') {
+      rect(side, X(-L / 2), 0, L / 2 - 7.0, SIDE_H, 0x15181b, 0.9); rect(top, 0, 0, L, L / 2 - 7.0, 0x15181b, 0.9); rect(bot, 0, 0, L, L / 2 - 7.0, 0x15181b, 0.9);   // black radome
+      label('TA', 6.3, 3.2, 0.42, 0xd8d8d0); streak(side, X(6.4), Y(0.1), X(8.0), Y(0.1), 0.7, 0.4);
+    }
     if (spec.id === 'vulcan') rect(side, X(-15), Y(0.9), 3.2, 0.5, 0x0c0f14, 0.75);
   } else if (spec.id === 'camel') {
     [BLUE, WHITE, RED].forEach((col, i) => rect(side, X(f0 + (fw * i) / 3), Y(fy0), fw / 3, fy1 - fy0, col));
@@ -555,14 +562,14 @@ function planeSkin(spec, enemy) {
     rect(side, X(-L / 2), Y(0.62), L / 2 - 4.2, 0.5, 0x0c0f14, 0.7);   // anti-glare panel ahead of the windscreen
     for (const sx of [-1, 1]) rect(top, X(sx * 4.62) - 0.04 * s, (1.0 + L / 2) * s, 0.08, 0.6, sx < 0 ? RED : 0x2f8a4a);   // wingtip lights
     streak(side, X(4.6), Y(0.14), X(5.8), Y(0.14), 0.4, 0.3);
-  } else if (spec.id === 'f16') {
-    rect(side, X(f0), Y(fy0), fw, fy1 - fy0, YEL); rect(side, X(f0), Y(fy0), fw, 0.05, 0x111111);
-    label('HX', 5.35, 1.75, 0.5, LOVIS); label('88', 5.5, 1.2, 0.32, LOVIS);
-    rect(side, X(-L / 2), 0, L / 2 - 6.35, SIDE_H, 0x30363c, 0.45); rect(top, 0, 0, L, L / 2 - 6.35, 0x30363c, 0.45); rect(bot, 0, 0, L, L / 2 - 6.35, 0x30363c, 0.45);   // radome
-    rect(side, X(-4.5), Y(0.22), 0.75, 0.07, SLIME); rect(side, X(4.6), Y(2.5), 0.07, 0.6, SLIME);   // formation lights
-    for (const sx of [-1, 1]) rect(top, X(sx * 4.45) - 0.04 * s, (2.4 + L / 2) * s, 0.08, 0.6, SLIME);
-    side.fillStyle = css(RED); side.beginPath(); side.moveTo(X(-3.2), Y(-0.38)); side.lineTo(X(-2.85), Y(-0.38)); side.lineTo(X(-3.02), Y(-0.6)); side.fill();   // intake warning
-    streak(side, X(4.6), Y(-0.3), X(5.9), Y(-0.3), 0.5, 0.35);
+  } else if (spec.id === 'phantom') {
+    rect(side, X(f0), Y(fy0), fw, fy1 - fy0, 0x1c1f22); label('AH', 7.7, 2.1, 0.5, 0x1c1f22); label('101', 7.6, 1.55, 0.3, 0x1c1f22);
+    rect(side, X(-L / 2), 0, L / 2 - 8.1, SIDE_H, 0x15181b, 0.9); rect(top, 0, 0, L, L / 2 - 8.1, 0x15181b, 0.9); rect(bot, 0, 0, L, L / 2 - 8.1, 0x15181b, 0.9);   // black radome
+    rect(side, X(-8.1), Y(0.5), 1.6, 0.35, 0x0c0f14, 0.7);   // anti-glare panel ahead of the windscreen
+    rect(side, X(5.3), Y(-0.75), 4.2, 1.0, 0x6e6a64, 0.85);   // bare scorched metal under the tail, behind the jet pipes
+    streak(side, X(5.4), Y(-0.2), X(9.2), Y(0.15), 0.6, 0.5);
+    side.fillStyle = css(RED); side.beginPath(); side.moveTo(X(-4.9), Y(0.1)); side.lineTo(X(-4.5), Y(0.1)); side.lineTo(X(-4.7), Y(-0.15)); side.fill();   // intake warning
+    for (const sx of [-1, 1]) rect(top, X(sx * 5.8) - 0.04 * s, (3.5 + L / 2) * s, 0.08, 0.6, sx < 0 ? RED : 0x2f8a4a);   // wingtip lights
   } else if (spec.id === 'tomcat') {
     rect(side, X(f0), Y(fy0), fw, fy1 - fy0, 0x23272c); label('VA', 7.6, 2.0, 0.5, 0x23272c); label('100', 7.75, 1.4, 0.3, 0x23272c);
     rect(side, X(-L / 2), 0, L / 2 - 8.0, SIDE_H, 0x30363c, 0.45); rect(top, 0, 0, L, L / 2 - 8.0, 0x30363c, 0.45); rect(bot, 0, 0, L, L / 2 - 8.0, 0x30363c, 0.45);   // radome
@@ -671,26 +678,36 @@ function makeModel(spec, enemy) {
     const zh = pts[0][0], g = new THREE.Group();
     g.position.set(x, 0, zh); g.add(new THREE.Mesh(plateGeo(pts, 'fin', L, t).translate(0, 0, -zh), sideM)); grp.add(g); moving.push({ g, rud: 0.45 });
   };
-  if (spec.id === 'f16') {
-    const wt = [0.2, 0.06], tt = [0.1, 0.1];
-    body([[-7.5, 0.03, 0.03, 0], [-6.9, 0.2, 0.19, 0], [-5.6, 0.47, 0.42, 0], [-4.3, 0.7, 0.6, 0.02, 2.4], [-3, 0.86, 0.68, 0.04, 2.6], [-1, 0.98, 0.7, 0.04, 3], [2, 0.98, 0.68, 0.04, 3], [4.4, 0.76, 0.62, 0.04, 2.4], [5.9, 0.6, 0.58, 0.04]]);
-    body([[-3.5, 0.5, 0.3, -0.72, 3], [-1.5, 0.6, 0.36, -0.7, 3], [0.8, 0.62, 0.3, -0.62, 3], [2.6, 0.4, 0.1, -0.52, 3]], 0, 10);   // chin intake
-    add(new THREE.CircleGeometry(1, 14), hole, 0, -0.72, -3.46).scale.set(0.45, 0.25, 1);
-    add(tube(0.47, 0.57, 0.75), dark, 0, 0.04, 6.25);   // nozzle
-    add(tube(0.018, 0.03, 1.0, 6), metal, 0, 0, -7.9);  // pitot
-    canopy([[-5.4, 0.06, 0.02, 0.3], [-4.9, 0.3, 0.4, 0.4, 2.4], [-4.2, 0.42, 0.6, 0.5, 2.4], [-3.3, 0.45, 0.64, 0.58, 2.4], [-2.5, 0.4, 0.5, 0.6, 2.4], [-1.5, 0.16, 0.14, 0.62]], [-2.5]);   // one-piece bubble, a single bow behind the seat
-    pair([[0.75, -1.2], [4.72, 2.3], [4.72, 3.1], [3.4, 3.27], [3.4, 2.47], [1.0, 2.77], [1.0, 3.57], [0.75, 3.6]], 0.04, wt);   // notched for the flaperon
-    pair([[0.6, -4.3], [1.45, -1.2], [0.6, -1.2]], 0.04, tt);   // strakes ahead of the wing
-    hinge([[1.03, 2.77], [3.37, 2.47], [3.37, 3.27], [1.03, 3.57]], 0.04, wt, { flap: 0.6, roll: 0.3 });   // flaperons: one surface does both jobs
-    // The whole tailplane moves, and the two halves split a little to help the roll.
-    hinge([[0.5, 5.3], [2.9, 5.3], [2.9, 5.6], [2.9, 6.4], [0.5, 6.2], [0.5, 4.3]], -0.06, tt, { elev: 0.45, roll: 0.12 });
-    fin([[2.2, 0.55], [3.2, 0.62], [5.6, 3.4], [6.4, 3.4], [6.38, 3.1], [5.8, 3.1], [5.8, 0.8], [6.22, 0.8], [6.2, 0.5]]);
-    rudder([[5.8, 0.8], [5.8, 3.1], [6.38, 3.1], [6.22, 0.8]]);
-    for (const sx of [-1, 1]) {
-      fin([[3.7, -0.5], [4.9, -0.5], [4.7, -1.1], [4.2, -1.1]], sx * 0.45, 0.06);   // ventral fins
-      add(new THREE.BoxGeometry(0.09, 0.09, 2.7), metal, sx * 4.77, 0.04, 2.3);     // wingtip rails
+  if (spec.id === 'phantom') {
+    const wt = [0.34, 0.1], tt = [0.11, 0.08], wy = -0.5, te = (x) => 3.4 + (x - 1.2) * 0.19, fold = 3.55;
+    // Drooped nose, a deep body that stays tall behind the two seats, and a thin boom carrying the tail out over the jet pipes.
+    body([[-9.6, 0.03, 0.03, -0.28], [-8.8, 0.3, 0.32, -0.22], [-7.4, 0.5, 0.56, -0.08], [-6, 0.62, 0.76, 0.05, 2.4], [-4.5, 0.7, 0.9, 0.12, 2.6], [-2.5, 0.8, 0.95, 0.12, 2.8], [0, 0.88, 0.9, 0.06, 3], [3, 0.88, 0.84, 0.02, 3], [5.3, 0.78, 0.7, 0.02, 2.6], [6.4, 0.42, 0.36, 0.42], [8.6, 0.2, 0.22, 0.6], [9.4, 0.05, 0.08, 0.66]]);
+    add(tube(0.018, 0.03, 0.9, 6), metal, 0, -0.28, -10.0);   // pitot
+    canopy([[-6.7, 0.08, 0.02, 0.62], [-6.1, 0.34, 0.4, 0.7, 2.6], [-5, 0.42, 0.56, 0.86, 2.4], [-3.8, 0.44, 0.56, 0.95, 2.4], [-2.8, 0.4, 0.42, 0.98, 2.4], [-1.9, 0.18, 0.08, 1.0]], [-6.1, -4.7, -3.7, -2.8]);   // two seats under a framed hood
+    // Inner wing flat, outer panels cranked upward; the tailplanes droop the other way. Both are what make its outline.
+    pair([[1.2, -2.3], [fold, 0.59], [fold, te(fold)], [3.5, te(3.5)], [3.5, te(3.5) - 0.7], [1.35, te(1.35) - 0.7], [1.35, te(1.35)], [1.2, te(1.2)]], wy, wt);
+    hinge([[1.38, te(1.38) - 0.7], [2.4, te(2.4) - 0.7], [2.4, te(2.4)], [1.38, te(1.38)]], wy, wt, { flap: 0.6 });
+    hinge([[2.46, te(2.46) - 0.7], [3.47, te(3.47) - 0.7], [3.47, te(3.47)], [2.46, te(2.46)]], wy, wt, { roll: 0.3, flap: 0.2 });
+    const outer = [[fold, 0.3], [5.85, 3.42], [5.85, 4.3], [fold, te(fold)]], tail = [[0.25, 7.5], [2.7, 8.75], [2.7, 9.3], [0.25, 8.6], [0.25, 6.5]], zt = 8.1;
+    for (const mir of [false, true]) {
+      const sd = mir ? -1 : 1, o = add(wingGeo(outer, mir, [0.2, 0.08]).translate(-sd * fold, 0, 0), wingM, sd * fold, wy);
+      o.rotation.z = sd * 0.21;
+      // All-moving tailplane half on its own hinge, inside a group that tilts it down.
+      const tg = new THREE.Group(), g = new THREE.Group(); tg.position.set(0, 0.52, 0); tg.rotation.z = -sd * 0.4;
+      g.position.set(0, 0, zt); g.add(new THREE.Mesh(wingGeo(tail, mir, tt).translate(0, 0, -zt), wingM)); tg.add(g); grp.add(tg);
+      moving.push({ g, side: sd, elev: 0.4, roll: 0.1 });
     }
-    glow(0.46, 0, 0.04, 6.64);
+    fin([[4.4, 0.75], [5.8, 0.9], [7.9, 3.0], [9.1, 3.0], [9.05, 2.7], [8.5, 2.7], [8.5, 0.95], [8.95, 0.95], [8.9, 0.72]], 0, 0.14);
+    rudder([[8.5, 0.95], [8.5, 2.7], [9.05, 2.7], [8.95, 0.95]], 0, 0.12);
+    for (const sx of [-1, 1]) {
+      // An engine trunk down each side: a square intake standing off the body behind a splitter plate, a jet pipe under the tail.
+      body([[-4.3, 0.34, 0.6, 0.02, 5], [-3, 0.46, 0.7, 0.02, 4.5], [0, 0.56, 0.72, -0.05, 3.5], [3, 0.52, 0.66, -0.12, 3], [5.5, 0.46, 0.5, -0.25, 2.4]], sx * 1.1, 10);
+      add(new THREE.PlaneGeometry(0.62, 1.12), hole, sx * 1.12, 0.02, -4.32);
+      add(new THREE.BoxGeometry(0.04, 1.2, 1.3), skin.paint, sx * 0.76, 0.02, -4.7);
+      add(tube(0.42, 0.5, 1.0), dark, sx * 0.52, -0.28, 5.9);
+      glow(0.4, sx * 0.52, -0.28, 6.41);
+      add(new THREE.BoxGeometry(0.1, 0.32, 1.8), metal, sx * 2.65, wy - 0.2, 1.3);   // inboard pylons
+    }
   } else if (spec.id === 'hawk') {
     const wt = [0.26, 0.08], tt = [0.09, 0.05], wy = -0.35;
     body([[-6.0, 0.03, 0.03, -0.1], [-5.4, 0.2, 0.22, -0.08], [-4.2, 0.42, 0.5, 0], [-3, 0.5, 0.66, 0.08, 2.4], [-1.5, 0.55, 0.72, 0.1, 2.6], [0.5, 0.6, 0.7, 0.08, 2.6], [2.5, 0.52, 0.6, 0.08, 2.4], [4.4, 0.36, 0.42, 0.12], [5.6, 0.28, 0.3, 0.14]]);
@@ -886,6 +903,32 @@ function makeModel(spec, enemy) {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1.32, 24), new THREE.MeshBasicMaterial({ color: 0x9aa4ad, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
     prop.add(disc); grp.add(prop);
     grp.userData.prop = prop; grp.userData.propDisc = disc;
+  } else if (spec.id === 'tornado') {
+    const wt = [0.26, 0.08], tt = [0.12, 0.08], gt = [0.3, 0.26], [px, py, pz] = spec.sweep.pivot, te = (x) => 1.3 + (x - 2.2) * 0.2126;
+    // A short, deep, slab-sided body with the wing on its shoulders and one very tall fin.
+    body([[-8.35, 0.03, 0.03, -0.12], [-7.6, 0.28, 0.3, -0.06], [-6.3, 0.5, 0.56, 0.02, 2.4], [-5, 0.65, 0.76, 0.1, 2.6], [-3.2, 0.8, 0.9, 0.12, 3], [-1, 1.0, 0.95, 0.1, 4], [2, 1.1, 0.95, 0.1, 4], [5, 1.05, 0.9, 0.1, 4], [6.7, 0.98, 0.78, 0.12, 3.5]]);
+    add(tube(0.018, 0.03, 0.8, 6), metal, 0, -0.12, -8.7);   // pitot
+    canopy([[-6.2, 0.08, 0.02, 0.55], [-5.6, 0.34, 0.4, 0.62, 2.6], [-4.6, 0.42, 0.56, 0.75, 2.4], [-3.5, 0.44, 0.58, 0.85, 2.4], [-2.6, 0.38, 0.4, 0.9, 2.4], [-1.8, 0.15, 0.08, 0.92]], [-5.6, -4.1, -2.6]);
+    pair([[1.0, -2.7], [2.5, -1.0], [2.5, 1.7], [1.0, 1.7]], py - 0.02, gt);   // fixed shoulders the wings pivot in
+    const panel = [[2.2, -1.0], [6.95, 1.21], [6.95, te(6.95)], [6.3, te(6.3)], [6.3, te(6.3) - 0.5], [2.9, te(2.9) - 0.5], [2.9, te(2.9)], [2.2, te(2.2)]];
+    const flapP = [[2.93, te(2.93) - 0.5], [6.27, te(6.27) - 0.5], [6.27, te(6.27)], [2.93, te(2.93)]], zh = (flapP[0][1] + flapP[1][1]) / 2;
+    for (const mir of [false, true]) {
+      const sd = mir ? -1 : 1, g = new THREE.Group(); g.position.set(sd * px, py, pz);
+      g.add(new THREE.Mesh(wingGeo(panel, mir, wt).translate(-sd * px, 0, -pz), wingM));
+      const fg = new THREE.Group(); fg.position.set(0, 0, zh - pz); fg.add(new THREE.Mesh(wingGeo(flapP, mir, wt).translate(-sd * px, 0, -zh), wingM)); g.add(fg);
+      grp.add(g); swing.push({ g, side: sd }); moving.push({ g: fg, side: sd, flap: 0.7 });
+    }
+    // No ailerons: the big tailplanes do both pitch and roll.
+    hinge([[1.05, 5.2], [3.4, 7.4], [3.4, 8.0], [1.05, 7.7]], 0.1, tt, { elev: 0.4, roll: 0.25 });
+    fin([[2.4, 1.0], [4.2, 1.05], [6.5, 3.9], [7.7, 3.9], [7.66, 3.5], [7.1, 3.5], [7.1, 1.2], [7.58, 1.2], [7.5, 1.0]], 0, 0.16);
+    rudder([[7.1, 1.2], [7.1, 3.5], [7.66, 3.5], [7.58, 1.2]], 0, 0.14);
+    for (const sx of [-1, 1]) {
+      body([[-3.0, 0.3, 0.5, 0.3, 6], [-2, 0.42, 0.56, 0.3, 5], [0, 0.32, 0.5, 0.3, 4], [1.6, 0.1, 0.3, 0.3, 4]], sx * 1.22, 10);   // box intakes high on the sides
+      add(new THREE.PlaneGeometry(0.56, 0.94), hole, sx * 1.24, 0.3, -3.02);
+      add(tube(0.42, 0.48, 0.9), dark, sx * 0.5, 0.12, 7.1);
+      glow(0.4, sx * 0.5, 0.12, 7.56);
+      add(new THREE.BoxGeometry(0.1, 0.3, 1.6), metal, sx * 1.9, py - 0.3, 0.3);   // shoulder pylons
+    }
   } else if (spec.id === 'tomcat') {
     const wt = [0.3, 0.08], tt = [0.12, 0.08], gt = [0.34, 0.3], [px, py, pz] = spec.sweep.pivot;
     // Nose and cockpit, then the wide flat body ("pancake") that runs back between the engines.
@@ -949,28 +992,30 @@ function makeModel(spec, enemy) {
 
 // ───────────────────────── aircraft specs ─────────────────────────
 // Physical numbers are public figures for each type at a typical combat weight. Inertias are published
-// for the F-16 and estimated from size for the A-10. Drag is not entered: derive() solves it from top speed.
+// for the F-16 and scaled from those by mass and size for the others. Drag is not entered: derive() solves it from top speed.
 // Body axes: forward −Z, right +X, up +Y. So +ω.x pitches up, +ω.y yaws left, +ω.z rolls left.
 const PLANES = {
-  f16: {
-    name: 'F-16C', full: 'F-16C Fighting Falcon', blurb: 'Light, fast, turns hardest. Afterburner. Runs out of gun in five seconds.',
-    colors: [0x8c98a8, 0x6f7f95],
-    mass: 10500, I: [85000, 96000, 14500], span: 9.45, length: 15,
-    wing: { S: 27.87, AR: 3.2, e: 0.85, stall: 0.44, inc: 0, z: 0.15 }, dihedral: 0,
-    tail: { S: 5.9, cla: 3.0, arm: 4.6 }, fin: { S: 5.1, cla: 2.8, arm: 4.4, h: 1.4 },
-    thrust: { mil: 76300, ab: 131000, lapse: 0.25, spool: 0.35 },
-    topSpeed: { mil: 323, ab: 408 },
-    limits: { g: 10.5, pitchRate: 0.53, rollRate: 4.2, rollVref: 150 },
-    sideArea: 2, vertArea: 2, brakeArea: 1.6, grip: 2.0, bleed: { area: 14, from: 215, full: 290 },
-    gun: { name: 'M61 20 mm', rounds: 511, rof: 100, speed: 1050, dmg: 12, spread: 0.005 },
-    gear: { main: [1.2, -1.9, 0.8], nose: [0, -1.9, -3.6], belly: -1.0, tipY: 0, maxSink: 7.5, area: 1.0, fold: { main: 'fwd', nose: 'aft' } },
-    stores: { type: 'ir', n: 4, at: [[4.77, 0.2, 2.3], [-4.77, 0.2, 2.3], [3.2, -0.25, 2.3], [-3.2, -0.25, 2.3]] }, flares: 30,
-    hp: 100, hitRadius: 7, cruise: 200, cam: { h: 5, d: 24, eye: [0, 1.05, -3.6] },
+  phantom: {
+    name: 'Phantom', full: 'F-4 Phantom', blurb: 'Big twin-engine brute of the 1960s and 70s. Fast, strong and turns hard, scrubbing speed as it goes. Afterburner, four missiles.',
+    colors: [0x8a9298, 0x99a1a6],
+    // Inertias scaled from the F-16 this type replaced, by mass and size. It is flown lighter than a loaded one so it
+    // turns with the jets it took over from: the owner liked that handling.
+    mass: 17500, I: [240000, 275000, 38000], span: 11.7, length: 19.2,
+    wing: { S: 49.2, AR: 2.78, e: 0.85, stall: 0.44, inc: 0, z: 0.15 }, dihedral: 0,
+    tail: { S: 10, cla: 3.0, arm: 6.4 }, fin: { S: 6.3, cla: 2.8, arm: 6.0, h: 1.5 },
+    thrust: { mil: 105000, ab: 180000, lapse: 0.25, spool: 0.35 },
+    topSpeed: { mil: 335, ab: 420 },
+    limits: { g: 9.5, pitchRate: 0.5, rollRate: 3.8, rollVref: 150 },
+    sideArea: 2.8, vertArea: 2.8, brakeArea: 2.2, grip: 2.0, bleed: { area: 22, from: 215, full: 290 },
+    gun: { name: 'M61 20 mm', rounds: 639, rof: 100, speed: 1050, dmg: 12, spread: 0.005 },
+    gear: { main: [2.7, -2.3, 1.0], nose: [0, -2.3, -5.4], belly: -1.15, tipY: -0.1, maxSink: 8.5, area: 1.4, fold: { main: 'out', nose: 'aft' }, top: -0.6 },
+    stores: { type: 'ir', n: 4, at: [[2.9, -0.85, 1.3], [-2.9, -0.85, 1.3], [2.4, -0.85, 1.3], [-2.4, -0.85, 1.3]] }, flares: 30,
+    hp: 120, hitRadius: 8, cruise: 200, cam: { h: 6, d: 30, eye: [0, 1.3, -5.6] },
   },
   tomcat: {
     name: 'Tomcat', full: 'F-14 Tomcat', blurb: 'Big twin-engine swing-wing fighter. Wings out: slow and tight. Wings back: very fast, wide turns.',
     colors: [0x8a9199, 0x9aa1a8],
-    // Inertias scaled from the F-16's by mass and size. Wing figures are for the wings spread; `sweep` says what changes
+    // Inertias scaled from published F-16 figures by mass and size. Wing figures are for the wings spread; `sweep` says what changes
     // with them fully back: lift slope, body drag (given as the spread multiple of the swept figure the top speeds fix), roll.
     mass: 24000, I: [330000, 380000, 90000], span: 19.5, length: 19.1,
     wing: { S: 52.5, AR: 7.2, e: 0.8, stall: 0.36, inc: 0, z: 0.3 }, dihedral: 0,
@@ -985,10 +1030,28 @@ const PLANES = {
     stores: { type: 'ir', n: 4, at: [[3.0, -0.5, 0.2], [-3.0, -0.5, 0.2], [0.55, -0.95, 1.5], [-0.55, -0.95, 1.5]] }, flares: 30,
     hp: 150, hitRadius: 9, cruise: 210, cam: { h: 6, d: 31, eye: [0, 1.3, -5.9] },
   },
+  tornado: {
+    name: 'Tornado', full: 'Tornado GR1', blurb: 'Swing-wing low-level striker. Wings back it is the fastest fighter near the ground; wings out it turns and lands. Tall fin, two cannon.',
+    colors: [0x4b584a, 0x5c666b],
+    // Same swing-wing rules as the Tomcat. The wing area is a quarter more than the real one, standing in for its big
+    // flaps and slats: at the real figure it stalled near 77 m/s here.
+    mass: 17000, I: [200000, 230000, 45000], span: 13.9, length: 16.7,
+    wing: { S: 34, AR: 5.7, e: 0.8, stall: 0.36, inc: 0, z: 0.3 }, dihedral: 0,
+    tail: { S: 9, cla: 3.0, arm: 6.2 }, fin: { S: 9, cla: 2.8, arm: 5.6, h: 2.0 },
+    thrust: { mil: 90000, ab: 185000, lapse: 0.25, spool: 0.35 },
+    topSpeed: { mil: 320, ab: 440 },
+    limits: { g: 7.5, pitchRate: 0.47, rollRate: 2.8, rollVref: 150 },
+    sideArea: 3, vertArea: 2.6, brakeArea: 2.2, grip: 2.0, bleed: { area: 8, from: 150, full: 240, spread: true },
+    sweep: { lift: 0.6, drag: 2.0, roll: [0.8, 1.3], time: 2.4, angle: 0.73, pivot: [1.9, 0.75, -0.3] },
+    gun: { name: 'Mauser 27 mm', rounds: 360, rof: 28, speed: 1025, dmg: 22, spread: 0.004 },
+    gear: { main: [1.55, -2.3, 0.9], nose: [0, -2.3, -4.6], belly: -1.0, tipY: 0.7, maxSink: 8.5, area: 1.3, fold: { main: 'fwd', nose: 'fwd' }, top: -0.6 },
+    stores: { type: 'ir', n: 4, at: [[1.9, 0.25, 0.3], [-1.9, 0.25, 0.3], [0.75, -1.0, 0.8], [-0.75, -1.0, 0.8]] }, flares: 30,
+    hp: 130, hitRadius: 8, cruise: 210, cam: { h: 5.5, d: 28, eye: [0, 1.25, -4.9] },
+  },
   hawk: {
     name: 'Hawk T1', full: 'Hawk T1', blurb: 'Small, nimble jet trainer in navy blue. Quick to roll, no afterburner, no missiles: one 30 mm cannon.',
     colors: [0x16223f, 0x1d2d52],
-    // Inertias scaled from the F-16's by mass and size.
+    // Inertias scaled from published F-16 figures by mass and size.
     mass: 4800, I: [24500, 27500, 6500], span: 9.39, length: 11.9,
     wing: { S: 16.69, AR: 5.28, e: 0.85, stall: 0.3, inc: 0.02, z: 0.15 }, dihedral: 0.035,
     tail: { S: 4.33, cla: 3.2, arm: 4.6 }, fin: { S: 2.6, cla: 2.7, arm: 4.4, h: 1.2 },
@@ -1118,7 +1181,7 @@ const PLANES = {
     turret: { range: 1000, rof: 8, speed: 850, dmg: 4 },
     gear: { main: [3.0, -3.4, 4], nose: [0, -3.4, -13], belly: -2.1, tipY: 0.5, maxSink: 6, area: 8, fold: { main: 'fwd', nose: 'fwd' }, top: -1.4, wheel: 1.6 },
     stores: { type: 'bomb', n: 30, at: [] }, flares: 60,
-    hp: 450, hitRadius: 22, cruise: 180, foe: 'mig15', escort: 'f16', armour: 0.5, engines: 8, sideY: [-5, 18], cam: { h: 16, d: 95, eye: [0, 1.6, -21.2] },
+    hp: 450, hitRadius: 22, cruise: 180, foe: 'mig15', escort: 'phantom', armour: 0.5, engines: 8, sideY: [-5, 18], cam: { h: 16, d: 95, eye: [0, 1.6, -21.2] },
   },
   sr71: {
     name: 'SR-71', full: 'SR-71 Blackbird', blurb: 'Black spy plane, by far the fastest thing here. No weapons at all: hold the afterburner and nothing can catch you. Turns like a train.',
@@ -1137,7 +1200,7 @@ const PLANES = {
     gun: { name: 'none', rounds: 0, rof: 1, speed: 800, dmg: 0, spread: 0 },
     gear: { main: [2.6, -2.6, 1.6], nose: [0, -2.6, -10], belly: -1.0, tipY: 0.1, maxSink: 8.5, area: 3, fold: { main: 'fwd', nose: 'fwd' }, top: -0.6, wheel: 1.2 },
     stores: { type: 'none', n: 0, at: [] }, flares: 30,
-    hp: 160, hitRadius: 12, cruise: 300, foe: 'f16', cam: { h: 8, d: 54, eye: [0, 1.0, -11.6] },
+    hp: 160, hitRadius: 12, cruise: 300, foe: 'phantom', cam: { h: 8, d: 54, eye: [0, 1.0, -11.6] },
   },
 };
 const AFT_AREA = 0.045, SURF_CD0 = 0.008, STALL_WIDTH = 0.16, SOUND0 = 340.3;
@@ -1444,7 +1507,7 @@ class Aircraft {
     // Closing the throttle also adds drag (an idling engine or a windmilling propeller), so cutting power slows you down.
     const idle = (1 - Math.min(this.thr, 1)) ** 2 * (sp.thrust.power ? 1.6 : 0.8);
     // A fast jet pulled hard scrubs its speed off quickly, down toward the speed where it turns tightest; below that the
-    // turn costs no more than before. Without it a turn begun fast stays kilometres wide (the owner's complaint about the F-16).
+    // turn costs no more than before. Without it a turn begun fast stays kilometres wide (the owner's complaint about the F-16, which the Phantom has since replaced).
     const bl = sp.bleed, scrub = bl ? bl.area * (bl.spread ? 1 - this.sweep : 1) * smoothstep(bl.from, bl.full, V) * clamp((this.g - 2) / (lim.g - 2), 0, 1) ** 2 : 0;   // `spread`: only with swing wings out
     _F.z -= k * _vb.z * (sp.bodyCdA * (1 + sp.waveK * smoothstep(0.9, 1.1, mach) + idle + (sw ? (sw.drag - 1) * (1 - this.sweep) : 0) + (sp.vtol && this.sweepWant ? sp.vtol.drag * this.sweep : 0)) + sp.wing.S * 0.7 * aX * aX + scrub + sp.brakeArea * c.brake + sp.gear.area * 1.6 * this.gear + (this.alive ? 0 : 1));
     // Ground cushion: with the gear down, the last few metres of a descent are slowed, a much stronger version
@@ -1653,7 +1716,7 @@ const sound = {
 };
 
 // ───────────────────────── game state ─────────────────────────
-const player = new Aircraft(PLANES.f16, true);
+const player = new Aircraft(PLANES.phantom, true);
 const enemies = [], friends = [], props = [];   // props: scenery a mission built, taken away again on reset
 const game = { mode: 'arcade', m: null, startMode: 'runway', airborne: false, needsService: false, state: 'menu', paused: false, wave: 0, kills: 0, waveT: 0, msg: '', msgT: 0, hitFlash: 0, shake: 0, gDim: 0, cockpit: false, camLock: false, chatT: -99, toneT: 0, time: 0 };
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3();
@@ -2463,7 +2526,7 @@ const MISSIONS = [
     },
   },
   {
-    id: 'escort', group: 'mission', name: 'Shepherd', plane: 'f16', start: 'air',
+    id: 'escort', group: 'mission', name: 'Shepherd', plane: 'phantom', start: 'air',
     brief: 'Three bombers are going for two depots, and fighters are coming up to stop them. Three wingmen fly with you. Keep the bandits off the bombers until both depots are hit. Lose two bombers and it is over.',
     setup(m) {
       const ALT = 2600, V = m.V = 160, b = pathBuilder(); b.fly(23000).turn(-115, 3000).fly(15000); smoothPath(b.P, 6);
@@ -2476,7 +2539,7 @@ const MISSIONS = [
         ridePath(f, path, m, 0, false); return f;
       });
       m.wing = m.bombers.map((bm, k) => {
-        const slot = [[0, 90, -60], [-170, 60, 60], [170, 60, 60]][k], f = spawnFriend(PLANES.f16, _m1.copy(bm.pos).add(_m2.set(slot[0], slot[1], slot[2])), _m2.set(0, 0, -V));
+        const slot = [[0, 90, -60], [-170, 60, 60], [170, 60, 60]][k], f = spawnFriend(PLANES.phantom, _m1.copy(bm.pos).add(_m2.set(slot[0], slot[1], slot[2])), _m2.set(0, 0, -V));
         f.ward = bm; f.slot = slot; f.escort = true; f.ghost = true; f.msl = 0; f.tag = () => 'WINGMAN';
         f.ai = newAI(0.9); f.ai.nerve = 0.75; f.ai.pickT = 0; f.auto = escortFly; return f;
       });
@@ -2504,7 +2567,7 @@ const MISSIONS = [
           const e = spawnEnemy(PLANES.mig15, pos, lead.pos, 0.5 + m.wi * 0.06, {});
           if (i >= mine) { e.raider = true; e.ai.target = alive[(i + m.wi) % alive.length]; }
         }
-        // A little back in the guns and one more missile with each wave: the F-16 carries five seconds of ammunition.
+        // A little back in the guns and one more missile with each wave: the Phantom carries six seconds of ammunition.
         p.ammo = Math.max(p.ammo, p.spec.gun.rounds * 0.6); p.msl = Math.min(p.spec.stores.n, p.msl + 1);
         say(`${n} bandits, ${side > 0 ? 'right' : 'left'} of the bombers' nose${mine ? '. ' + (mine > 1 ? 'Two are' : 'One is') + ' after you' : ''}`, 4);
       }
@@ -2814,7 +2877,8 @@ function toggleGear() {
   if (player.spec.gear.fixed) { say('Fixed undercarriage: nothing to raise', 2); return; }
   if (player.onGround) { say('Gear stays down on the ground', 2); return; }
   player.gearDown = !player.gearDown;
-  say(player.gearDown ? 'Gear and flaps down' : 'Gear and flaps up', 2);
+  if (player.gearDown && player.spec.sweep && player.sweepWant) say(`Gear down. Wings are back: ${keyOf('KeyV')} to put them out for landing`, 4);
+  else say(player.gearDown ? 'Gear and flaps down' : 'Gear and flaps up', 2);
 }
 // One key for whatever a type can change about itself in flight: the Tomcat's wings, the Harrier's nozzles.
 function toggleMode() {
