@@ -41,11 +41,11 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec · two bomber missions: Night raid, Shepherd</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec b · aircraft carrier south of the runway</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
-    <div id="modes"><button data-mode="runway" class="on">Start on the runway</button><button data-mode="air">Start in the air</button></div>
+    <div id="modes"><button data-mode="runway" class="on">Start on the runway</button><button data-mode="air">Start in the air</button><button data-mode="carrier">Start on the carrier</button></div>
     <div id="planes"></div>
   </div>
   <div id="missions" style="display:none">
@@ -196,7 +196,13 @@ function terrainFn(x, z) {
   return e > 0 ? e : e * 0.5;
 }
 const AIRFIELD = { x: 0, z: 0, h: 0, len: 3000, wid: 45 };   // runway runs along Z; position set in buildWorld
+// An aircraft carrier at anchor in the sea due south of the runway, bow to the north. Its flight deck is ground as far as
+// everything else is concerned (groundAt returns it), so wheels, shadows, bullets and crashes need nothing special, and over
+// the edge there is only the sea. The deck is the size of a real one: enough for a jump jet or a biplane, not for a bomber.
+const CARRIER = { x: 0, z: 16400, len: 205, wid: 38, h: 18 };   // about the size of a real jump-jet carrier's deck
+const onDeck = (x, z) => Math.abs(x - CARRIER.x) < CARRIER.wid / 2 && Math.abs(z - CARRIER.z) < CARRIER.len / 2;
 function groundAt(x, z) {
+  if (onDeck(x, z)) return CARRIER.h;
   const gx = (x + SIZE / 2) / CELL, gz = (z + SIZE / 2) / CELL;
   if (gx < 0 || gz < 0 || gx >= N || gz >= N) return 0;
   const ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, i = iz * (N + 1) + ix;
@@ -244,7 +250,7 @@ const world = {};
     if (!best || hi - lo < best.range) best = { cx, cz, range: hi - lo, h: sum / n };
   }
   if (!best) best = { cx: N / 2, cz: N / 2, h: 120 };
-  Object.assign(AIRFIELD, { x: best.cx * CELL - SIZE / 2, z: best.cz * CELL - SIZE / 2, h: best.h });
+  Object.assign(AIRFIELD, { x: best.cx * CELL - SIZE / 2, z: best.cz * CELL - SIZE / 2, h: best.h }); CARRIER.x = AIRFIELD.x;
   const BLEND = 18;
   for (let iz = best.cz - HZ - BLEND; iz <= best.cz + HZ + BLEND; iz++) for (let ix = best.cx - HX - BLEND; ix <= best.cx + HX + BLEND; ix++) {
     const d = Math.max(Math.abs(ix - best.cx) - HX, Math.abs(iz - best.cz) - HZ, 0), wgt = 1 - smoothstep(0, BLEND, d), i = idx(ix, iz);
@@ -373,6 +379,40 @@ const world = {};
   const rt = new THREE.CanvasTexture(rc); rt.colorSpace = THREE.SRGBColorSpace; rt.anisotropy = 8;
   const flat = (wd, ln, m) => new THREE.Mesh(new THREE.PlaneGeometry(wd, ln).rotateX(-Math.PI / 2), m);
   const lift = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 };   // sits on the terrain without z-fighting
+  {
+    const C = CARRIER, g = new THREE.Group(), grey = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+    const box = (w, h, d, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
+    // Hull: a box pinched to a bow at the north end and cut in at the stern.
+    const HL = C.len * 0.97, hg = new THREE.BoxGeometry(C.wid * 0.9, C.h + 6, HL, 2, 2, 12), hp = hg.attributes.position;
+    for (let i = 0; i < hp.count; i++) {
+      const z = hp.getZ(i) / HL; let k = hp.getY(i) < -1 ? 0.93 : 1;   // nearly sheer sides: sloped in further they face the sea, go dark and vanish against it
+      if (z < -0.28) k *= 1 - 0.82 * Math.pow((-z - 0.28) / 0.22, 1.6); else if (z > 0.44) k *= 0.86;
+      hp.setX(i, hp.getX(i) * k);
+    }
+    hg.computeVertexNormals();
+    const hull = new THREE.Mesh(hg, grey(0x8a939b)); hull.position.y = (C.h - 6) / 2 - 0.7; g.add(hull);
+    box(C.wid, 1.4, C.len, 0, C.h - 0.7, 0, grey(0x3b4046));
+    // Painted deck: edge lines, a dashed centre line and four landing spots.
+    const dc = document.createElement('canvas'); dc.width = 176; dc.height = 1080; const d = dc.getContext('2d');
+    d.fillStyle = '#3b4046'; d.fillRect(0, 0, 176, 1080);
+    for (let i = 0; i < 900; i++) { d.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},0.035)`; d.fillRect(Math.random() * 176, Math.random() * 1080, 6 + Math.random() * 20, 2 + Math.random() * 5); }
+    d.strokeStyle = '#e8e8e2'; d.lineWidth = 3; d.strokeRect(6, 6, 164, 1068);
+    d.setLineDash([36, 24]); d.beginPath(); d.moveTo(88, 20); d.lineTo(88, 1060); d.stroke(); d.setLineDash([]);
+    d.strokeStyle = '#e6c94a'; d.lineWidth = 4;
+    for (const y of [200, 540, 880]) { d.beginPath(); d.arc(88, y, 44, 0, 6.3); d.stroke(); d.beginPath(); d.moveTo(88, y - 58); d.lineTo(88, y + 58); d.moveTo(30, y); d.lineTo(146, y); d.stroke(); }
+    const dt = new THREE.CanvasTexture(dc); dt.colorSpace = THREE.SRGBColorSpace; dt.anisotropy = 8;
+    const paint = flat(C.wid, C.len, new THREE.MeshLambertMaterial({ map: dt, ...lift })); paint.position.y = C.h + 0.03; g.add(paint);
+    // The island stands on a sponson outside the starboard edge, so the whole deck rectangle is clear.
+    const ix = C.wid / 2 + 6.5, isl = grey(0x7a838b), dark = grey(0x2c3136);
+    box(14, 5, 64, ix - 0.5, C.h - 2.5, 14, grey(0x6b747c));
+    box(9, 13, 40, ix, C.h + 6.5, 16, isl); box(8, 5, 22, ix, C.h + 15.5, 9, isl); box(8.4, 1.6, 22.4, ix, C.h + 15, 9, dark);
+    box(5.5, 9, 9, ix, C.h + 17.5, 30, dark); box(1, 20, 1, ix, C.h + 28, 6, isl); box(7, 0.6, 2.2, ix, C.h + 30, 6, isl); box(4, 3, 0.5, ix, C.h + 23, 4, dark);
+    // Lamps, unlit so they show at night.
+    const lamp = new THREE.MeshBasicMaterial({ color: 0xffd48a }), red = new THREE.MeshBasicMaterial({ color: 0xff4030 });
+    for (let z = -C.len / 2 + 10; z < C.len / 2; z += 25) for (const sx of [-1, 1]) box(0.8, 0.5, 0.8, sx * (C.wid / 2 - 0.6), C.h + 0.3, z, lamp);
+    box(1.2, 1.2, 1.2, ix, C.h + 38.5, 6, red);
+    g.position.set(C.x, 0, C.z); scene.add(g);
+  }
   const rw = flat(AIRFIELD.wid, AIRFIELD.len, new THREE.MeshLambertMaterial({ map: rt, ...lift }));
   rw.position.set(AIRFIELD.x, AIRFIELD.h + 0.15, AIRFIELD.z); scene.add(rw);
   const apron = flat(160, 500, new THREE.MeshLambertMaterial({ color: 0x55585a, ...lift }));
@@ -1591,6 +1631,10 @@ function resetGame(startMode = game.startMode) {
     player.pos.set(AIRFIELD.x, AIRFIELD.h - player.spec.gear.main[1] - 0.2, AIRFIELD.z + AIRFIELD.len / 2 - 200); player.vel.set(0, 0, 0);
     player.ctrl.throttle = 0; player.thr = 0; player.gearDown = true; player.gear = 1;
     say(`${keyOf('ShiftLeft')}: power.  Pull back at ${Math.round(player.spec.vStall * 1.944 * 1.15 / 5) * 5} kt${player.spec.gear.fixed ? '' : `.  ${keyOf('KeyG')}: gear up`}`, 10);
+  } else if (startMode === 'carrier') {
+    player.pos.set(CARRIER.x, CARRIER.h - player.spec.gear.main[1] - 0.2, CARRIER.z + CARRIER.len / 2 - 28); player.vel.set(0, 0, 0);
+    player.ctrl.throttle = 0; player.thr = 0; player.gearDown = true; player.gear = 1;
+    say(player.spec.vtol ? `${keyOf('KeyV')}: nozzles down, then ${keyOf('ShiftLeft')} for power and lift straight off` : `${Math.round(CARRIER.len - 30)} m of deck and then the sea.  ${keyOf('ShiftLeft')}: power`, 10);
   } else {
     player.pos.set(AIRFIELD.x, AIRFIELD.h + 1600, AIRFIELD.z + 7000); player.vel.set(0, 0, -player.spec.cruise);
     if (player.spec.sweep) player.sweep = player.sweepWant = 1;
@@ -1598,7 +1642,7 @@ function resetGame(startMode = game.startMode) {
     if (game.mode === 'arcade') say('Bandits inbound', 3);
   }
   camQ.copy(player.quat); camQ1.copy(player.quat); camVel.copy(player.vel);
-  Object.assign(game, { state: 'play', wave: 0, kills: 0, waveT: 2.5, hitFlash: 0, shake: 0, airborne: startMode !== 'runway', needsService: startMode !== 'runway' });
+  Object.assign(game, { state: 'play', wave: 0, kills: 0, waveT: 2.5, hitFlash: 0, shake: 0, airborne: startMode === 'air', needsService: startMode === 'air' });
 }
 
 // nerve: the share of damage a pilot takes before he panics. boomer: slashes through and extends instead of turning.
@@ -3134,10 +3178,10 @@ function simulate(dt) {
     const agl = player.pos.y - groundAt(player.pos.x, player.pos.z);
     if (player.spec.stores.type === 'bomb' && !game.tgt && game.airborne) { placeTarget(); say('Target marked: bomb the depot', 4); }
     if (player.spec.escort && game.airborne && !game.escorted) { game.escorted = true; if (game.wave === 0) game.waveT = Math.max(game.waveT, 30); spawnEscorts(500); say('Escorts joining. Bandits cannot find you above 20,000 ft', 6); }
-    const hid = player.spec.escort && player.alive && player.pos.y > HIDE_ALT;
+    const hid = !!(player.spec.escort && player.alive && player.pos.y > HIDE_ALT);   // a plain boolean: `undefined` here re-sent the message every frame for fighters
     if (hid !== !!game.hidden) { game.hidden = hid; say(hid ? 'Above 20,000 ft: the bandits have lost you' : 'Below 20,000 ft: they can see you again', 4); }
     if (!game.airborne && agl > 100) { game.airborne = true; game.needsService = true; game.waveT = Math.max(game.waveT, 4); }
-    if (game.needsService && player.onGround && player.speed < 1.5 && nearAirfield(player)) {
+    if (game.needsService && player.onGround && player.speed < 1.5 && (nearAirfield(player) || onDeck(player.pos.x, player.pos.z))) {
       game.needsService = false; game.airborne = false;
       player.ammo = player.spec.gun.rounds; player.hp = player.spec.hp; player.msl = player.spec.stores.n; player.flares = player.spec.flares; player.engOut = 0; player.fire = 0;
       game.escorted = false;   // lost escorts are replaced on the next take-off
@@ -3479,6 +3523,14 @@ function drawHUD() {
         text('RWY ' + (rdist / 1000).toFixed(1) + ' km', r.x, r.y - 14, 11, 'center');
       }
     }
+    const sdist = Math.hypot(p.pos.x - CARRIER.x, p.pos.z - CARRIER.z);
+    if (sdist > 900) {
+      const r = proj(_b.set(CARRIER.x, CARRIER.h, CARRIER.z));
+      if (r.ok && r.x > 20 && r.x < W - 20 && r.y > 20 && r.y < HH - 20) {
+        hud.beginPath(); hud.moveTo(r.x, r.y - 8); hud.lineTo(r.x + 8, r.y); hud.lineTo(r.x, r.y + 8); hud.lineTo(r.x - 8, r.y); hud.closePath(); hud.stroke();
+        text('SHIP ' + (sdist / 1000).toFixed(1) + ' km', r.x, r.y - 14, 11, 'center');
+      }
+    }
     if (p.alive) {
       const blink = Math.floor(game.time * 5) % 2 === 0;
       const sink = -p.vel.y, hAhead = groundAt(p.pos.x + p.vel.x * 3, p.pos.z + p.vel.z * 3);
@@ -3534,7 +3586,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Test hooks: lets the sim be stepped without rendering.
-window.sim = { loadRoute, THREE, kill, particles, TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, depots, depotHit, setNight, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
+window.sim = { loadRoute, THREE, kill, particles, TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, CARRIER, depots, depotHit, setNight, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
 </script>
 </body>
 </html>
