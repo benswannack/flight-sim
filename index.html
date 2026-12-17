@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec c · four new missions</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec c · four new missions and the SR-71</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -438,6 +438,7 @@ const SKINS = {
   harrier: { a: 0x56625c, b: 0x3f5a45, under: 0x8f9aa0, scale: 0.16, hard: true, water: -0.35 },
   vulcan: { a: 0x4f5d4a, b: 0x6a7378, under: 0xc9cdd0, scale: 0.06, hard: true, water: -0.9 },
   b52: { a: 0x6f777c, b: 0x7d858a, under: 0x8b9398, scale: 0.05, water: -1.2 },
+  sr71: { a: 0x16181c, b: 0x1f2227, under: 0x131518, scale: 0.08, water: -1.5 },   // black all over
   hawk: { a: 0x16223f, b: 0x1d2d52, under: 0x16223f, scale: 0.12, water: -3 },   // dark blue all over
 
   enemy: { a: 0x74492f, b: 0xaa8253, under: 0xb9b3a4, scale: 0.18, hard: true, spine: 0 },
@@ -508,6 +509,7 @@ function planeSkin(spec, enemy) {
     harrier: { wing: [2.5, 1.5, 0.32], under: [2.5, 1.5, 0.32], fus: [-3.6, -0.1, 0.26], fin: [5.3, 5.9, 2.0, 2.35] },
     vulcan: { wing: [11.5, 3.5, 1.3], under: [11.5, 3.5, 1.3], fus: [-8.5, 0, 0.7], fin: [10.6, 12.2, 5.6, 6.6] },
     b52: { wing: [19, 5.2, 1.0], under: [19, 5.2, 1.0], fus: [-15, 0, 0.75], fin: [18.5, 20.5, 6.5, 7.3] },
+    sr71: { wing: [6.2, 11.6, 0.5], under: [6.2, 11.6, 0.5], fus: [-8.5, 0.05, 0.38], fin: [11.4, 13.5, 3.0, 3.25] },
     hawk: { wing: [3.3, 0.85, 0.4], under: [3.3, 0.85, 0.4], fus: [2.9, 0.1, 0.3], fin: [5.0, 5.7, 2.3, 2.55] },
   }[spec.id];
   const roundel = (g, cx, cy, r, kind) => {
@@ -516,6 +518,7 @@ function planeSkin(spec, enemy) {
     else if (spec.id === 'mig15') { g.fillStyle = css(RED); g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, rr = (i % 2 ? 0.4 : 1) * r * s; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.fill(); }
     else if (spec.id === 'fokker') { rect(g, cx - r * s, cy - r * s, 2 * r, 2 * r, WHITE); rect(g, cx - r * 0.88 * s, cy - r * 0.24 * s, 1.76 * r, 0.48 * r, 0x111111); rect(g, cx - r * 0.24 * s, cy - r * 0.88 * s, 0.48 * r, 1.76 * r, 0x111111); }
     else if (spec.id === 'harrier' || spec.id === 'vulcan') disc(g, cx, cy, r, [[1, BLUE], [0.45, RED]]);
+    else if (spec.id === 'sr71') disc(g, cx, cy, r, [[1, RED], [0.78, 0x16181c], [0.3, RED]]);   // thin red ring and dot on black
     else if (spec.id === 'camel') disc(g, cx, cy, r, [[1, WHITE], [0.92, BLUE], [0.62, WHITE], [0.3, RED]]);
     else if (spec.id === 'spitfire') disc(g, cx, cy, r, kind === 'top' ? [[1, BLUE], [0.42, RED]] : kind === 'side' ? [[1, YEL], [0.84, BLUE], [0.52, WHITE], [0.3, RED]] : [[1, BLUE], [0.66, WHITE], [0.34, RED]]);
     else { disc(g, cx, cy, r, [[1, LOVIS]]); g.fillStyle = css(LOVIS); g.fillRect(cx - r * 1.9 * s, cy - r * 0.28 * s, r * 3.8 * s, r * 0.56 * s); }
@@ -536,6 +539,9 @@ function planeSkin(spec, enemy) {
   } else if (spec.id === 'fokker') {
     rect(side, X(f0), Y(fy0), fw, fy1 - fy0, WHITE);
     rect(side, X(3.0), Y(0.35), 0.36, 0.1, 0x111111); rect(side, X(3.13), Y(0.2), 0.1, 0.4, 0x111111);
+  } else if (spec.id === 'sr71') {
+    rect(side, X(f0), Y(fy0), fw, fy1 - fy0, RED);   // one red line across the fins
+    rect(side, X(-13.2), Y(0.28), 0.9, 0.06, RED); rect(side, X(3), Y(0.0), 9, 0.05, RED, 0.7);
   } else if (spec.id === 'harrier' || spec.id === 'vulcan') {
     rect(side, X(f0), Y(fy0), fw / 2, fy1 - fy0, RED); rect(side, X(f0 + fw / 2), Y(fy0), fw / 2, fy1 - fy0, BLUE);
     if (spec.id === 'vulcan') rect(side, X(-15), Y(0.9), 3.2, 0.5, 0x0c0f14, 0.75);
@@ -813,6 +819,24 @@ function makeModel(spec, enemy) {
       for (const x of [2.3, 3.9]) { add(tube(0.62, 0.66, 2.2, 12), dark, sx * x, wy - 0.25, 9.2); glow(0.55, sx * x, wy - 0.25, 10.32); }
     }
     add(new THREE.BoxGeometry(1.6, 0.5, 9), skin.under, 0, -1.35, 0);   // bomb bay bulge
+  } else if (spec.id === 'sr71') {
+    const wt = [0.55, 0.08], wy = 0;
+    // A long needle whose sides are drawn out into sharp flat edges (chines) that run back into the wing.
+    body([[-16.3, 0.03, 0.03, 0], [-14.6, 0.55, 0.3, 0], [-12.5, 1.0, 0.55, 0], [-9, 1.35, 0.78, 0], [-3, 1.45, 0.85, 0], [3, 1.15, 0.85, 0], [9, 0.95, 0.75, 0], [14, 0.6, 0.45, 0], [16.3, 0.08, 0.08, 0]], 0, 16);
+    canopy([[-12.7, 0.1, 0.02, 0.42], [-12.1, 0.42, 0.3, 0.5, 2.6], [-11.2, 0.48, 0.36, 0.56, 2.6], [-10.1, 0.46, 0.3, 0.62, 2.6], [-9.3, 0.2, 0.04, 0.66]], [-12.1, -11.2, -10.1]);
+    add(tube(0.02, 0.035, 1.4, 6), metal, 0, 0, -16.9);   // pitot
+    pair([[1.0, 0.2], [8.47, 12.8], [8.47, 13.3], [1.0, 13.3]], wy, wt);
+    hinge([[1.2, 13.3], [3.25, 13.3], [3.25, 14.5], [1.2, 14.6]], wy, wt, { elev: 0.35 });
+    hinge([[5.05, 13.3], [8.4, 13.3], [8.4, 13.75], [5.05, 14.3]], wy, wt, { roll: 0.3, elev: 0.2 });
+    for (const sx of [-1, 1]) {
+      // An engine half way out each wing, a pointed spike in its mouth and a fin on its back.
+      body([[4.6, 0.72, 0.72, 0, 2], [8, 0.86, 0.86, 0, 2], [13, 0.86, 0.86, 0, 2], [15.2, 0.74, 0.74, 0, 2]], sx * 4.15, 14);
+      add(tube(0.5, 0.02, 2.6, 12), metal, sx * 4.15, wy, 3.9);
+      add(new THREE.CircleGeometry(0.7, 14), hole, sx * 4.15, wy, 4.58).rotation.y = Math.PI;
+      add(tube(0.68, 0.76, 0.9, 14), dark, sx * 4.15, wy, 15.5); glow(0.6, sx * 4.15, wy, 15.97);
+      fin([[10.4, 0.7], [12.1, 3.5], [13.0, 3.5], [13.3, 0.7]], sx * 4.15, 0.16);
+      rudder([[13.3, 0.7], [13.0, 3.5], [13.6, 3.5], [14.2, 0.7]], sx * 4.15, 0.14);
+    }
   } else if (spec.id === 'b52') {
     const wt = [1.2, 0.2], tt = [0.4, 0.15], wy = 1.6, le = (x) => -8 + (19 / 26.8) * (x - 1.4), te = (x) => 1.5 + 0.4515 * (x - 1.4);
     body([[-24, 0.3, 0.3, -0.5], [-22.5, 1.3, 1.3, -0.2], [-20, 1.5, 1.9, 0, 3], [-10, 1.5, 1.9, 0, 3], [8, 1.5, 1.9, 0, 3], [16, 1.1, 1.3, 0.3, 2.5], [24, 0.35, 0.5, 0.8]], 0, 16);
@@ -1094,6 +1118,25 @@ const PLANES = {
     gear: { main: [3.0, -3.4, 4], nose: [0, -3.4, -13], belly: -2.1, tipY: 0.5, maxSink: 6, area: 8, fold: { main: 'fwd', nose: 'fwd' }, top: -1.4, wheel: 1.6 },
     stores: { type: 'bomb', n: 30, at: [] }, flares: 60,
     hp: 450, hitRadius: 22, cruise: 180, foe: 'mig15', escort: 'f16', armour: 0.5, engines: 8, sideY: [-5, 18], cam: { h: 16, d: 95, eye: [0, 1.6, -21.2] },
+  },
+  sr71: {
+    name: 'SR-71', full: 'SR-71 Blackbird', blurb: 'Black spy plane, by far the fastest thing here. No weapons at all: hold the afterburner and nothing can catch you. Turns like a train.',
+    colors: [0x16181c, 0x1f2227],
+    // Inertias estimated from mass and size. No tailplane: `tail` stands for the elevons. The real one only goes this fast in
+    // thin air at 80,000 ft; here it does it anywhere, because the island is 36 km across and the point is the speed.
+    mass: 62000, I: [2600000, 3300000, 800000], span: 16.94, length: 32.7,
+    wing: { S: 170, AR: 1.7, e: 0.75, stall: 0.42, inc: 0, z: 1.0 }, dihedral: 0,
+    tail: { S: 34, cla: 3.0, arm: 9.5 }, fin: { S: 14, cla: 2.6, arm: 9, h: 2.5 },
+    // Negative lapse: these engines push harder the faster they go, which is what lets it keep accelerating to three times
+    // anything else's speed without leaping off the runway like a rocket. `kick` is its own, smaller afterburner kick.
+    thrust: { mil: 150000, ab: 660000, lapse: -1, spool: 0.3 }, kick: 0.3,
+    topSpeed: { mil: 300, ab: 850 },
+    limits: { g: 4, pitchRate: 0.44, rollRate: 1.4, rollVref: 200 },   // under 0.45 on purpose: it then steers on the smoothed g reading, see the pitch loop
+    sideArea: 9, vertArea: 9, brakeArea: 5,
+    gun: { name: 'none', rounds: 0, rof: 1, speed: 800, dmg: 0, spread: 0 },
+    gear: { main: [2.6, -2.6, 1.6], nose: [0, -2.6, -10], belly: -1.0, tipY: 0.1, maxSink: 8.5, area: 3, fold: { main: 'fwd', nose: 'fwd' }, top: -0.6, wheel: 1.2 },
+    stores: { type: 'none', n: 0, at: [] }, flares: 30,
+    hp: 160, hitRadius: 12, cruise: 300, foe: 'f16', cam: { h: 8, d: 54, eye: [0, 1.0, -11.6] },
   },
 };
 const AFT_AREA = 0.045, SURF_CD0 = 0.008, STALL_WIDTH = 0.16, SOUND0 = 340.3;
@@ -1415,7 +1458,7 @@ class Aircraft {
     if (this.alive) {
       const dry = (0.05 + 0.95 * Math.min(this.thr, 1)) * sp.thrustAt(V, mach, false);
       // Extra shove well below top speed, fading to nothing at it, so the burner hits hard without raising the top speed.
-      const burner = this.thr > 1 ? (sp.thrustAt(V, mach, true) - sp.thrustAt(V, mach, false)) * clamp((this.thr - 1) / 0.3, 0, 1) * (1 + AB_KICK * clamp(1 - V / sp.topSpeed.ab, 0, 1)) : 0;
+      const burner = this.thr > 1 ? (sp.thrustAt(V, mach, true) - sp.thrustAt(V, mach, false)) * clamp((this.thr - 1) / 0.3, 0, 1) * (1 + (sp.kick ?? AB_KICK) * clamp(1 - V / sp.topSpeed.ab, 0, 1)) : 0;
       const T = (dry + burner) * Math.pow(rho / 1.225, 0.7) * (sp.engines ? 1 - this.engOut / sp.engines : this.hp < sp.hp * 0.4 ? 0.6 : 1), na = sp.vtol ? sp.vtol.angle * this.sweep : 0;
       _F.z -= T * Math.cos(na);
       if (na > 0) this.hover(T * Math.sin(na));
