@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec m · model refinements</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec n · see-through fix</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -660,6 +660,14 @@ function loftGeo(st, L, seg = 14) {
   for (let r = 0; r < st.length - 1; r++) for (let i = 0; i < seg; i++) {
     const a = r * seg + i, b = r * seg + ((i + 1) % seg), c = a + seg, d = b + seg;
     idx.push(a, b, c, b, d, c);
+  }
+  // Close both ends. Left open, a blunt end (a jet pipe, a nose intake) showed straight through the body from behind,
+  // because the inside faces are not drawn. The caps get their own points so they shade flat.
+  for (const [r, front] of [[0, true], [st.length - 1, false]]) {
+    const base = pos.length / 3, [z, , , y = 0] = st[r];
+    for (let i = 0; i < seg; i++) { const k = (r * seg + i) * 3; pos.push(pos[k], pos[k + 1], pos[k + 2]); uv.push(uv[(r * seg + i) * 2], uv[(r * seg + i) * 2 + 1]); }
+    pos.push(0, y, z); uv.push(z / L + 0.5, (y - SIDE_Y0) / SIDE_H);
+    for (let i = 0; i < seg; i++) { const p = base + i, q = base + ((i + 1) % seg), c = base + seg; if (front) idx.push(c, q, p); else idx.push(c, p, q); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
