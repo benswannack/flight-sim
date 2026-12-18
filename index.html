@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec d · dam fighters attack from behind</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec e · Tu-16 and Tu-95</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -444,6 +444,8 @@ const SKINS = {
   fokker: { a: 0xb01e1e, b: 0xc42a26, under: 0xb82220, scale: 0.2, water: -3 },
   harrier: { a: 0x56625c, b: 0x3f5a45, under: 0x8f9aa0, scale: 0.16, hard: true, water: -0.35 },
   vulcan: { a: 0x4f5d4a, b: 0x6a7378, under: 0xc9cdd0, scale: 0.06, hard: true, water: -0.9 },
+  badger: { a: 0xb2b8be, b: 0xc2c8ce, under: 0xb8bec4, scale: 0.06, water: -3 },   // bare metal
+  bear: { a: 0xb6bcc2, b: 0xc8ced4, under: 0xbcc2c8, scale: 0.05, water: -3 },
   b52: { a: 0x6f777c, b: 0x7d858a, under: 0x8b9398, scale: 0.05, water: -1.2 },
   sr71: { a: 0x16181c, b: 0x1f2227, under: 0x131518, scale: 0.08, water: -1.5 },   // black all over
   hawk: { a: 0x16223f, b: 0x1d2d52, under: 0x16223f, scale: 0.12, water: -3 },   // dark blue all over
@@ -521,6 +523,8 @@ function planeSkin(spec, enemy) {
     fokker: { wing: [2.6, -0.85, 0.42], under: [2.1, -0.45, 0.4], fus: [1.25, 0.02, 0.3], fin: [2.85, 3.5, -0.1, 0.95] },
     harrier: { wing: [2.5, 1.5, 0.32], under: [2.5, 1.5, 0.32], fus: [-3.6, -0.1, 0.26], fin: [5.3, 5.9, 2.0, 2.35] },
     vulcan: { wing: [11.5, 3.5, 1.3], under: [11.5, 3.5, 1.3], fus: [-8.5, 0, 0.7], fin: [10.6, 12.2, 5.6, 6.6] },
+    badger: { wing: [11.5, 4.0, 1.1], under: [11.5, 4.0, 1.1], fus: [14.9, 3.8, 0.8], fin: [15.8, 17.0, 6.3, 6.8] },
+    bear: { wing: [19, 6.1, 1.3], under: [19, 6.1, 1.3], fus: [18.9, 4.4, 0.95], fin: [20.1, 21.4, 7.3, 7.8] },
     b52: { wing: [19, 5.2, 1.0], under: [19, 5.2, 1.0], fus: [-15, 0, 0.75], fin: [18.5, 20.5, 6.5, 7.3] },
     sr71: { wing: [6.2, 11.6, 0.5], under: [6.2, 11.6, 0.5], fus: [-8.5, 0.05, 0.38], fin: [11.4, 13.5, 3.0, 3.25] },
     hawk: { wing: [3.3, 0.85, 0.4], under: [3.3, 0.85, 0.4], fus: [2.9, 0.1, 0.3], fin: [5.0, 5.7, 2.3, 2.55] },
@@ -529,7 +533,7 @@ function planeSkin(spec, enemy) {
     if (enemy) disc(g, cx, cy, r, [[1, YEL], [0.74, RED]]);
     else if (spec.id === 'hawk') disc(g, cx, cy, r, [[1, WHITE], [0.9, BLUE], [0.6, WHITE], [0.3, RED]]);
     else if (spec.id === 'lightning') disc(g, cx, cy, r, [[1, BLUE], [0.66, WHITE], [0.34, RED]]);
-    else if (spec.id === 'mig15' || spec.id === 'su27') { g.fillStyle = css(RED); g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, rr = (i % 2 ? 0.4 : 1) * r * s; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.fill(); }
+    else if (spec.id === 'mig15' || spec.id === 'su27' || spec.id === 'badger' || spec.id === 'bear') { g.fillStyle = css(RED); g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, rr = (i % 2 ? 0.4 : 1) * r * s; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.fill(); }
     else if (spec.id === 'lancaster') { if (kind !== 'under') disc(g, cx, cy, r, kind === 'top' ? [[1, BLUE], [0.42, RED]] : [[1, YEL], [0.84, BLUE], [0.52, WHITE], [0.3, RED]]); }   // none on the black underside
     else if (spec.id === 'typhoon') disc(g, cx, cy, r, [[1, 0x6d83ad], [0.45, 0xc58c92]]);   // washed-out blue and pink
     else if (spec.id === 'bf109') { for (const [k, col] of [[1, WHITE], [0.72, 0x111111]]) { rect(g, cx - r * s, cy - r * 0.36 * k * s, 2 * r, 0.72 * r * k, col); rect(g, cx - r * 0.36 * k * s, cy - r * s, 0.72 * r * k, 2 * r, col); } }   // black cross edged in white
@@ -578,6 +582,16 @@ function planeSkin(spec, enemy) {
     rect(side, X(f0), Y(-0.1), fw, 1.65, BY);
     label('8', 1.9, 0.12, 0.55, 0x15171a);
     streak(side, X(-1.9), Y(-0.02), X(-0.2), Y(0.02), 0.16, 0.3);   // exhaust stain
+  } else if (spec.id === 'badger') {
+    label('88', -11.6, -0.1, 1.0, RED);
+    rect(side, X(-16.6), Y(0.75), 1.6, 0.4, 0x0c0f14, 0.75);   // anti-glare panel ahead of the windscreen
+    rect(side, X(-L / 2), 0, L / 2 - 16.9, SIDE_H, 0x30363c, 0.6);
+    streak(side, X(6.5), Y(-0.3), X(11), Y(-0.1), 0.9, 0.4);
+  } else if (spec.id === 'bear') {
+    label('08', -15.5, -0.1, 1.1, RED);
+    rect(side, X(-21.8), Y(0.8), 1.4, 0.4, 0x0c0f14, 0.75);
+    rect(side, X(f0), Y(fy0), fw, fy1 - fy0, 0x3a6fb0);   // blue fin cap
+    for (const sx of [-1, 1]) for (const x of [6.3, 12.6]) streak(top, X(sx * x), (-7 + (x - 1.4) * 0.62 + L / 2) * s, X(sx * x), (-7 + (x - 1.4) * 0.62 + 7 + L / 2) * s, 1.0, 0.45);   // turbine soot over the wing
   } else if (spec.id === 'mig15') {
     rect(side, X(-L / 2), 0, L / 2 - 4.55, SIDE_H, RED);   // red nose ring
     label('808', -3.6, 0.0, 0.5, RED);
@@ -977,6 +991,59 @@ function makeModel(spec, enemy) {
         grp.add(g); nozzles.push(g);
       }
     }
+  } else if (spec.id === 'badger') {
+    const wt = [1.0, 0.15], tt = [0.35, 0.12], wy = 0, le = (x) => -4.5 + (x - 1.2) * 0.654, te = (x) => 3.6 + Math.max(0, x - 6) * 0.42;
+    // A long tube with a glazed nose, swept wings, and its two big engines buried against the body in the wing roots.
+    body([[-17.4, 0.3, 0.3, -0.25], [-16.5, 0.85, 0.9, -0.08], [-14, 1.2, 1.3, 0, 2.5], [-6, 1.25, 1.3, 0, 2.5], [6, 1.2, 1.25, 0, 2.5], [12, 0.8, 0.9, 0.2], [17, 0.42, 0.5, 0.45], [17.4, 0.3, 0.35, 0.5]], 0, 16);
+    add(new THREE.SphereGeometry(0.62, 10, 8), glass, 0, -0.22, -17.05);   // navigator's glass nose
+    canopy([[-15.7, 0.4, 0.02, 1.02], [-14.9, 0.8, 0.5, 1.05, 3], [-13.6, 0.8, 0.5, 1.15, 3], [-13.0, 0.4, 0.05, 1.2, 3]], [-14.9, -14.25, -13.6]);
+    for (const [y, z, r] of [[1.25, -10.5, 0.5], [-1.25, 8.5, 0.5], [0.55, 17.45, 0.5]]) add(new THREE.SphereGeometry(r, 8, 6), glass, 0, y, z);   // gun positions above, below and in the tail
+    for (const sx of [-1, 1]) add(tube(0.04, 0.04, 1.2, 6), dark, sx * 0.14, 0.55, 18.3);
+    pair([[1.2, -4.5], [16.5, le(16.5)], [16.5, te(16.5)], [16.2, te(16.2)], [16.2, te(16.2) - 0.8], [10, te(10) - 0.8], [10, te(10)], [6, 3.6], [1.2, 3.6]], wy, wt);
+    hinge([[10.03, te(10.03) - 0.8], [16.17, te(16.17) - 0.8], [16.17, te(16.17)], [10.03, te(10.03)]], wy, wt, { roll: 0.3 });
+    hinge([[5.6, 2.6], [9.6, 4.1], [9.6, 5.0], [5.6, 3.5]], wy - 0.3, [0.05, 0.05], { flap: 0.8, tucked: true }, underM);
+    pair([[0.5, 13.2], [5.9, 16.6], [5.9, 17.3], [0.5, 15.5]], 0.9, tt);
+    hinge([[0.5, 15.5], [5.9, 17.3], [5.9, 18.0], [0.5, 16.4]], 0.9, tt, { elev: 0.35 });
+    fin([[10.5, 1.1], [15.9, 7.0], [17.1, 7.0], [16.0, 1.0]], 0, 0.45);
+    rudder([[16.0, 1.0], [17.1, 7.0], [18.0, 7.0], [17.4, 0.9]], 0, 0.35);
+    add(new THREE.BoxGeometry(1.5, 0.4, 7), skin.under, 0, -1.2, 0);   // bomb bay doors
+    for (const sx of [-1, 1]) {
+      body([[-7.6, 0.72, 0.78, -0.2, 2], [-5, 0.9, 0.98, -0.25, 2], [2, 0.9, 0.98, -0.3, 2], [6.6, 0.68, 0.7, -0.35, 2]], sx * 1.95, 12);
+      add(new THREE.CircleGeometry(0.64, 14), hole, sx * 1.95, -0.2, -7.62).rotation.y = Math.PI;
+      add(tube(0.6, 0.66, 1.0, 12), dark, sx * 1.95, -0.35, 6.9); glow(0.52, sx * 1.95, -0.35, 7.42);
+      body([[0.8, 0.3, 0.3, -0.45], [3, 0.68, 0.75, -0.85, 2], [7.2, 0.68, 0.75, -0.95, 2], [9.8, 0.08, 0.08, -0.5]], sx * 4.9, 8);   // the pod the main wheels fold back into
+    }
+  } else if (spec.id === 'bear') {
+    const wt = [1.1, 0.18], tt = [0.4, 0.14], wy = -0.2, le = (x) => -7 + (x - 1.4) * 0.62, te = (x) => 1.5 + (x - 1.4) * 0.386;
+    // A very long thin body, swept wings like a jet's, and four turboprops each turning two propellers in opposite directions.
+    body([[-23, 0.25, 0.25, -0.4], [-22, 0.9, 0.9, -0.2], [-19.5, 1.4, 1.45, 0, 2.3], [-8, 1.45, 1.45, 0, 2.2], [8, 1.45, 1.45, 0, 2.2], [16, 1.0, 1.1, 0.25], [22.5, 0.42, 0.5, 0.6], [23, 0.3, 0.35, 0.65]], 0, 16);
+    add(new THREE.SphereGeometry(0.6, 10, 8), glass, 0, -0.3, -22.65);
+    add(new THREE.SphereGeometry(1, 10, 8).scale(0.95, 0.5, 2.0), flat(0x4a5057), 0, -1.35, -19.2);   // radar bulge under the chin
+    add(tube(0.05, 0.05, 2.6, 6), metal, 0, 0.75, -23.4);   // refuelling probe
+    canopy([[-20.9, 0.45, 0.02, 1.15], [-20.1, 0.9, 0.5, 1.18, 3], [-18.8, 0.9, 0.5, 1.28, 3], [-18.1, 0.45, 0.05, 1.33, 3]], [-20.1, -19.45, -18.8]);
+    for (const [y, z, r] of [[1.4, 9.5, 0.5], [0.7, 23.05, 0.52]]) add(new THREE.SphereGeometry(r, 8, 6), glass, 0, y, z);
+    for (const sx of [-1, 1]) add(tube(0.045, 0.045, 1.4, 6), dark, sx * 0.15, 0.7, 24);
+    pair([[1.4, -7], [25, le(25)], [25, te(25)], [24.5, te(24.5)], [24.5, te(24.5) - 0.9], [16, te(16) - 0.9], [16, te(16)], [1.4, 1.5]], wy, wt);
+    hinge([[16.03, te(16.03) - 0.9], [24.47, te(24.47) - 0.9], [24.47, te(24.47)], [16.03, te(16.03)]], wy, wt, { roll: 0.3 });
+    hinge([[3.2, te(3.2) - 1.1], [15, te(15) - 1.1], [15, te(15) - 0.1], [3.2, te(3.2) - 0.1]], wy - 0.35, [0.05, 0.05], { flap: 0.8, tucked: true }, underM);
+    pair([[0.5, 17.5], [7.4, 21.6], [7.4, 22.4], [0.5, 19.8]], 0.9, tt);
+    hinge([[0.5, 19.8], [7.4, 22.4], [7.4, 23.2], [0.5, 20.8]], 0.9, tt, { elev: 0.35 });
+    fin([[13.5, 1.3], [19.8, 8.0], [21.5, 8.0], [20.6, 1.2]], 0, 0.5);
+    rudder([[20.6, 1.2], [21.5, 8.0], [22.6, 8.0], [22.4, 1.1]], 0, 0.35);
+    const props = [];
+    for (const sx of [-1, 1]) [6.3, 12.6].forEach((x, k) => {
+      const z = le(x), eng = props.length / 2;
+      // The inner nacelles run on back past the wing to hold the main wheels.
+      body(k ? [[z - 5.4, 0.5, 0.5, -0.1, 2], [z - 3, 0.72, 0.8, -0.15, 2], [z + 2, 0.7, 0.78, -0.2, 2], [z + 5.5, 0.15, 0.15, -0.1]] : [[z - 5.4, 0.5, 0.5, -0.1, 2], [z - 3, 0.75, 0.82, -0.15, 2], [z + 3, 0.8, 0.95, -0.3, 2], [z + 7.5, 0.72, 0.85, -0.38, 2], [z + 11, 0.1, 0.1, -0.15]], sx * x, 10);
+      add(cone(0.5, 1.5), dark, sx * x, wy + 0.1, z - 6.1);
+      [1, -1].forEach((dir, j) => {
+        const pg = new THREE.Group(); pg.position.set(sx * x, wy + 0.1, z - 5.95 + j * 0.5);
+        for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2 + j * 0.6, b = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.6, 0.05), dark); b.position.set(Math.sin(a) * 1.4, Math.cos(a) * 1.4, 0); b.rotation.z = -a; pg.add(b); }
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(2.75, 24), new THREE.MeshBasicMaterial({ color: 0x9aa4ad, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
+        pg.add(disc); grp.add(pg); props.push({ prop: pg, disc, dir, eng });
+      });
+    });
+    grp.userData.props = props;
   } else if (spec.id === 'vulcan') {
     const wt = [1.5, 0.15], wy = -0.3, te = (x) => 9.0 - (x - 1.4) * (1.5 / 15.5);
     body([[-15, 0.05, 0.05, -0.6], [-13.5, 0.9, 0.9, -0.3], [-11, 1.4, 1.5, 0], [-6, 1.45, 1.5, 0], [4, 1.4, 1.4, 0], [10, 1.0, 1.0, 0.1], [15, 0.3, 0.4, 0.3]], 0, 16);
@@ -1403,6 +1470,40 @@ const PLANES = {
     gear: { main: [4.7, -3.6, 1.5], nose: [0, -3.6, -9.5], belly: -1.7, tipY: -0.5, maxSink: 6, area: 6, fold: { main: 'fwd', nose: 'fwd' }, top: -1.0, wheel: 1.8 },
     stores: { type: 'bomb', n: 14, at: [] }, flares: 40,
     hp: 320, hitRadius: 15, cruise: 190, foe: 'mig15', escort: 'lightning', armour: 0.4, engines: 4, sideY: [-5, 16], cam: { h: 12, d: 62, eye: [0, 1.7, -10.7] },
+  },
+  badger: {
+    name: 'Tu-16', full: 'Tupolev Tu-16 "Badger"', blurb: 'Silver Soviet jet bomber of the 1950s with two huge engines in the wing roots. Quicker than it looks; a tail gun covers the rear.',
+    colors: [0xb2b8be, 0xc2c8ce],
+    // Inertias estimated from mass and size.
+    mass: 62000, I: [3600000, 5000000, 1900000], span: 33, length: 34.8,
+    wing: { S: 165, AR: 6.6, e: 0.82, stall: 0.3, inc: 0.03, z: 1.0 }, dihedral: 0,
+    tail: { S: 38, cla: 3.2, arm: 15 }, fin: { S: 24, cla: 2.6, arm: 15, h: 3.5 },
+    thrust: { mil: 285000, ab: 0, lapse: 0.45, spool: 0.2 },
+    topSpeed: { mil: 290 },
+    limits: { g: 3.5, pitchRate: 0.26, rollRate: 0.8, rollVref: 150 },
+    sideArea: 14, vertArea: 14, brakeArea: 10,
+    gun: { name: 'none', rounds: 0, rof: 1, speed: 800, dmg: 0, spread: 0 },
+    turret: { range: 800, rof: 8, speed: 800, dmg: 4 },
+    gear: { main: [4.9, -3.4, 1.8], nose: [0, -3.4, -11.5], belly: -1.5, tipY: 0.3, maxSink: 6, area: 6, fold: { main: 'aft', nose: 'aft' }, top: -0.7, wheel: 1.6 },
+    stores: { type: 'bomb', n: 18, at: [] }, flares: 0,
+    hp: 320, hitRadius: 16, cruise: 190, foe: 'lightning', escort: 'mig15', armour: 0.45, engines: 2, sideY: [-5, 16], cam: { h: 12, d: 68, eye: [0, 1.6, -14.3] },
+  },
+  bear: {
+    name: 'Tu-95', full: 'Tupolev Tu-95 "Bear"', blurb: 'The giant silver Soviet bomber with swept wings and eight propellers on four engines. As fast as the jets, slow to turn, and its tail gunner bites.',
+    colors: [0xb6bcc2, 0xc8ced4],
+    // Inertias estimated from mass and size. Turboprops: thrust falls with speed like any propeller, but there is a great deal of power.
+    mass: 120000, I: [13000000, 22000000, 10500000], span: 50.1, length: 46.2,
+    wing: { S: 310, AR: 8.1, e: 0.8, stall: 0.28, inc: 0.04, z: 1.5 }, dihedral: 0,
+    tail: { S: 70, cla: 3.2, arm: 20 }, fin: { S: 40, cla: 2.6, arm: 20, h: 4 },
+    thrust: { power: 44000000, eta: 0.82, static: 540000, spool: 0.25 },
+    topSpeed: { mil: 255 },
+    limits: { g: 2.8, pitchRate: 0.17, rollRate: 0.5, rollVref: 150 },
+    sideArea: 20, vertArea: 20, brakeArea: 14,
+    gun: { name: 'none', rounds: 0, rof: 1, speed: 800, dmg: 0, spread: 0 },
+    turret: { range: 1000, rof: 10, speed: 850, dmg: 5 },
+    gear: { main: [6.3, -4.4, 2.5], nose: [0, -4.4, -15], belly: -1.7, tipY: 0.3, maxSink: 6, area: 8, fold: { main: 'aft', nose: 'aft' }, top: -1.0, wheel: 1.8 },
+    stores: { type: 'bomb', n: 24, at: [] }, flares: 0,
+    hp: 450, hitRadius: 21, cruise: 180, foe: 'phantom', escort: 'su27', armour: 0.5, engines: 4, sideY: [-5, 18], cam: { h: 15, d: 92, eye: [0, 1.65, -19.6] },
   },
   b52: {
     name: 'B-52', full: 'B-52 Stratofortress', blurb: 'Eight engines and the biggest bomb load. Ponderous: plan every turn. A tail gun shoots at whatever follows you.',
@@ -1961,7 +2062,10 @@ const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3();
 const UP = new V3(0, 1, 0);
 const _m4 = new THREE.Matrix4();
 
-function say(text, t = 3) { game.msg = text; game.msgT = t; }
+// The owner asked for the middle of the screen to be left alone. Only an ending (shot down, mission won or lost) is written
+// there now; anything else that is still worth saying goes in one small line at the edge: under the mission panel top right
+// in a mission, top left in arcade.
+function say(text, t = 3) { if (t > 1e8) { game.msg = text; game.msgT = t; } else { game.note = text; game.noteT = t; } }
 
 function resetGame(startMode = game.startMode) {
   for (const e of [...enemies, ...friends]) { scene.remove(e.mesh); if (e.shadow) scene.remove(e.shadow); }
@@ -1970,6 +2074,7 @@ function resetGame(startMode = game.startMode) {
   missiles.length = 0;
   for (const b of bombs) scene.remove(b.mesh);
   bombs.length = 0; clearTarget(); for (const d of depots) scene.remove(d.mesh); depots.length = 0; for (const o of props) scene.remove(o); props.length = 0; setNight(false); game.hits = 0; game.escorted = false; game.hidden = false; game.waveClock = 0;
+  game.msgT = 0; game.noteT = 0;
   player.reset();
   player.quat.identity();
   if (startMode === 'runway') {
@@ -1984,7 +2089,6 @@ function resetGame(startMode = game.startMode) {
     player.pos.set(AIRFIELD.x, AIRFIELD.h + 1600, AIRFIELD.z + 7000); player.vel.set(0, 0, -player.spec.cruise);
     if (player.spec.sweep) player.sweep = player.sweepWant = 1;
     player.ctrl.throttle = 0.8;
-    if (game.mode === 'arcade' && !game.peace) say('Bandits inbound', 3);
   }
   camQ.copy(player.quat); camQ1.copy(player.quat); camVel.copy(player.vel);
   Object.assign(game, { state: 'play', wave: 0, kills: 0, waveT: 2.5, hitFlash: 0, shake: 0, airborne: startMode === 'air', needsService: startMode === 'air' });
@@ -2069,7 +2173,7 @@ function kill(ac) {
   explosion(ac.pos, ac.vel, 0.7);
   sound.burst(160, 1.2, 0.9, 'lowpass');
   if (ac.isPlayer) { game.state = 'dead'; say(overText('You were shot down'), 1e9); }
-  else if (!ac.friendly) { game.kills++; say('Splash one!', 2.5); }
+  else if (!ac.friendly) game.kills++;
   else if (ac.escort) escortLost();
 }
 function destroy(ac) {
@@ -2080,7 +2184,6 @@ function destroy(ac) {
   explosion(ac.pos, _a.set(0, 20, 0), 1.6);
   sound.burst(110, 1.8, 1.0, 'lowpass');
   if (ac.isPlayer) { if (game.state === 'play' || game.state === 'won') say(overText(wasAlive ? 'You crashed' : 'You were shot down'), 1e9); game.state = 'dead'; game.shake = 1; }
-  else if (wasAlive && !ac.friendly) say('Bandit flew into the ground', 2.5);
 }
 
 // ───────────────────────── input ─────────────────────────
@@ -2132,7 +2235,6 @@ window.addEventListener('keydown', (ev) => {
   if (e.repeat) return;
   if (e.code === 'KeyC') {
     if (game.look === 2) game.look = 0; else if (game.look) game.look = 2; else if (game.cockpit) { game.cockpit = false; game.look = 1; } else if (game.camLock) { game.camLock = false; game.cockpit = true; } else game.camLock = true;
-    say(game.look === 2 ? 'Looking straight down' : game.look ? 'Looking behind' : game.cockpit ? 'Cockpit camera' : game.camLock ? 'Locked chase camera' : 'Chase camera', 1.5);
   }
   if (e.code === 'KeyT') tunePanel.style.display = tunePanel.style.display === 'block' ? 'none' : 'block';
   if (e.code === 'KeyG') toggleGear();
@@ -2835,12 +2937,13 @@ const MISSIONS = [
   },
   {
     id: 'fleet', group: 'mission', name: 'Defend the ship', plane: 'tomcat', start: 'carrier',
-    brief: 'Bombers are coming in low over the sea for the carrier, some with fighters. Get off the deck and stop them: a missile and a burst of gunfire for each. Your wingman takes the fighters. Every bomber that gets through costs the ship dearly. You are rearmed in the air with each wave; if you run dry in between, a low pass over the ship (under 1,000 ft) rearms you too.',
+    brief: 'Silver Tu-16 bombers are coming in low over the sea for the carrier, some with fighters. Get off the deck and stop them: a missile and a burst of gunfire for each. Your wingman takes the fighters. Every bomber that gets through costs the ship dearly, and behind them all comes one giant Tu-95 with enough bombs to sink her outright. It takes a lot of killing and its tail gunner shoots back, so come at it from the side. You are rearmed in the air with each wave; if you run dry in between, a low pass over the ship (under 1,000 ft) rearms you too.',
     setup(m) {
       const ship = m.shipPos = new V3(CARRIER.x, CARRIER.h, CARRIER.z);
       m.ship = 100; m.radar = 12000; m.marks = [ship]; m.wi = 0; m.bombers = []; m.through = 0;
       // [seconds in, bombers, fighters, bearing from the ship in degrees: 0 is south, 90 east]
-      m.waves = [[6, 2, 0, -50], [70, 2, 2, 55], [135, 3, 2, -10], [200, 2, 2, -95], [206, 2, 1, 95]];
+      // The last entry is the one Tu-95: BEAR_HP, twelve bombs (the ship cannot take that), a tail gun, and a pair of fighters.
+      m.waves = [[6, 2, 0, -50], [65, 2, 2, 55], [125, 3, 2, -10], [185, 2, 2, -95], [225, 1, 2, 20, true]];
       const f = spawnFriend(PLANES.tomcat, _m1.copy(ship).add(_m2.set(1500, 600, 0)), _m2.set(0, 0, -180));
       f.sweep = f.sweepWant = 1; f.escort = true; f.ghost = true; f.msl = 0; f.slot = [90, 25, 80]; f.tag = () => 'WINGMAN';
       f.ai = newAI(0.9); f.ai.nerve = 0.75; f.ai.pickT = 0;
@@ -2865,11 +2968,12 @@ const MISSIONS = [
       }
       const p = player, ship = m.shipPos;
       if (m.wi < m.waves.length && m.t > m.waves[m.wi][0]) {
-        const [, nb, nf, deg] = m.waves[m.wi++], a = deg * Math.PI / 180, out = new V3(Math.sin(a), 0, Math.cos(a)), side = new V3(out.z, 0, -out.x);
+        const [, nb, nf, deg, boss] = m.waves[m.wi++], a = deg * Math.PI / 180, out = new V3(Math.sin(a), 0, Math.cos(a)), side = new V3(out.z, 0, -out.x);
         for (let i = 0; i < nb; i++) {
-          const pos = ship.clone().addScaledVector(out, 13000 + (i % 2) * 300).addScaledVector(side, (i - (nb - 1) / 2) * 260); pos.y = 220;
-          const e = spawnEnemy(PLANES.vulcan, pos, _m1.copy(ship).setY(220), 0.5, { drone: true });
-          e.vel.setLength(170); e.hp = 100; e.boss = true; e.bomber = true; e.tag = 'BOMBER'; e.tagCol = '#ffb060'; e.gear = 0; e.gearDown = false; m.bombers.push(e);
+          const alt = boss ? 450 : 220, pos = ship.clone().addScaledVector(out, 13000 + (i % 2) * 300).addScaledVector(side, (i - (nb - 1) / 2) * 260); pos.y = alt;
+          const e = spawnEnemy(boss ? PLANES.bear : PLANES.badger, pos, _m1.copy(ship).setY(alt), 0.5, { drone: true });
+          e.vel.setLength(170); e.hp = boss ? BEAR_HP : 100; e.boss = true; e.bomber = true; e.alt = alt; e.load = boss ? 12 : 5; e.tag = boss ? 'BEAR' : 'BOMBER'; e.tagCol = boss ? '#ff3020' : '#ffb060'; e.gear = 0; e.gearDown = false; m.bombers.push(e);
+          if (boss) m.bear = e;
         }
         for (let i = 0; i < nf; i++) {
           const pos = ship.clone().addScaledVector(out, 12000).addScaledVector(side, (i ? 1 : -1) * 500); pos.y = 700;
@@ -2877,18 +2981,20 @@ const MISSIONS = [
         }
         p.ammo = p.spec.gun.rounds; p.msl = p.spec.stores.n; p.flares = p.spec.flares;   // the owner kept running dry: a full load with every wave
         const where = Math.abs(deg) < 25 ? 'south' : Math.abs(deg) > 75 ? (deg > 0 ? 'east' : 'west') : deg > 0 ? 'south-east' : 'south-west';
-        say(`${nb} bombers from the ${where}${nf ? ', with fighters' : ''}`, 5);
+        say(boss ? `The big one: a Tu-95 from the ${where} with fighters. It must not reach the ship` : `${nb} bombers from the ${where}${nf ? ', with fighters' : ''}`, boss ? 7 : 5);
       }
       let inbound = 0, nearest = 1e9;
+      if (m.bear && m.bear.alive && !m.bear.gone) turretFire(m.bear, dt, [p], BEAR_GUN);
+      if (m.bear && !m.bear.alive && !m.bearSaid) { m.bearSaid = true; say('The Tu-95 is down!', 5); }
       for (const e of m.bombers) {
         if (!e.alive || e.gone) continue;
         const d = hdist(e.pos, ship);
         if (!e.rel) {
           inbound++; nearest = Math.min(nearest, d);
-          _m1.set(ship.x - e.pos.x, 0, ship.z - e.pos.z).normalize(); _m1.y = clamp((220 - e.pos.y) / 500, -0.2, 0.2);
+          _m1.set(ship.x - e.pos.x, 0, ship.z - e.pos.z).normalize(); _m1.y = clamp((e.alt - e.pos.y) / 500, -0.2, 0.2);
           cruiseFly(e, _m1, 170, 100);
           // Let go where a bomb falling from this height and speed will reach the deck.
-          if (d < Math.hypot(e.vel.x, e.vel.z) * Math.sqrt(2 * Math.max(1, e.pos.y - ship.y) / GRAV) + 70) { e.rel = true; e.left = 5; e.relT = 0; e.msl = 5; m.through++; say('A bomber is through! Bombs falling on the ship', 4); }
+          if (d < Math.hypot(e.vel.x, e.vel.z) * Math.sqrt(2 * Math.max(1, e.pos.y - ship.y) / GRAV) + 70) { e.rel = true; e.left = e.load; e.relT = 0; e.msl = e.load; m.through++; say(e === m.bear ? 'The Tu-95 is over the ship!' : 'A bomber is through! Bombs falling on the ship', 4); }
         } else {
           if (e.left > 0 && (e.relT -= dt) <= 0) { e.relT = 0.22; e.left--; dropBomb(e); }
           _m1.set(e.vel.x, 0, e.vel.z).normalize(); _m1.y = 0.12; cruiseFly(e, _m1, 190, 100);
@@ -2898,7 +3004,8 @@ const MISSIONS = [
       for (const e of enemies) if (e.alive && !e.bomber && e.ai.panicked && e.pos.distanceTo(p.pos) > 6000) { e.alive = false; e.gone = true; e.mesh.visible = false; }
       if (m.ship < 60 && Math.random() < dt * (m.ship < 30 ? 14 : 6)) puff(_m1.set((Math.random() - 0.5) * 20, 4, (Math.random() - 0.5) * 120).add(ship), _m2.set(3, 12, 0), 6, 16, 12, 0.12, 0.12, 0.12, 0.6);
       m.progress = m.ship / 100;
-      m.objective = `Defend the carrier: ship ${Math.max(0, Math.round(m.ship))}%${inbound ? ` · ${inbound} bomber${inbound > 1 ? 's' : ''} inbound, nearest ${(nearest / 1000).toFixed(1)} km out` : m.wi < m.waves.length ? ' · sky clear for now' : ''}`;
+      const bearUp = m.bear && m.bear.alive && !m.bear.rel;
+      m.objective = bearUp ? `Stop the Tu-95: ${(hdist(m.bear.pos, ship) / 1000).toFixed(1)} km from the ship, ${Math.round(100 * m.bear.hp / BEAR_HP)}% left${inbound > 1 ? ` · ${inbound - 1} more bomber${inbound > 2 ? 's' : ''} inbound` : ''}` : `Defend the carrier: ship ${Math.max(0, Math.round(m.ship))}%${inbound ? ` · ${inbound} bomber${inbound > 1 ? 's' : ''} inbound, nearest ${(nearest / 1000).toFixed(1)} km out` : m.wi < m.waves.length ? ' · sky clear for now' : ''}`;
       m.warn = inbound && nearest < 3500 ? { text: 'BOMBER CLOSE TO THE SHIP', col: '#ff4030', flash: true } : null;
       if (m.wi === m.waves.length && !inbound && !bombs.length && m.ship > 0) missionEnd(m, true, `The ship is still afloat at ${Math.round(m.ship)}%, ${m.through} of ${m.bombers.length} bombers got through.`);
     },
@@ -3064,7 +3171,6 @@ function startMission(id) {
   sound.init(); resetGame(def.start);
   const m = { def, t: 0, objective: '', progress: null, nav: null, navLabel: '' };
   setNight(def.night || false); def.setup(m); game.m = m;
-  say(`${def.name}: ${def.brief}`, 7);
 }
 // ---- Recorded route ----
 // The canyon mission's route, as the owner flew it: position and attitude twice a second.
@@ -3109,6 +3215,7 @@ function parseRoute(text) {
 // The river gorge's middle line from the sea to its head, a point every 200 m going north: found by looking for the lowest
 // ground near where the last point was, because the terrain's warp moves it off the formula that cut it.
 let gorgeCache = null;
+const BEAR_HP = 420, BEAR_GUN = 0.06;   // the ship mission's last bomber: its health, and its tail gun's damage against the player as a share of the gun's own
 const DAM_RUN = 11000, DAM_GUN = 0.3, DAM_HP = 2, DAM_PASS = 7, DAM_REST = 5;
 function gorgeLine() {
   if (gorgeCache) return gorgeCache;
@@ -3143,19 +3250,16 @@ buildMissionList();
 
 function toggleGear() {
   if (game.state !== 'play' || !player.alive) return;
-  if (player.spec.gear.fixed) { say('Fixed undercarriage: nothing to raise', 2); return; }
-  if (player.onGround) { say('Gear stays down on the ground', 2); return; }
+  if (player.spec.gear.fixed) return;
+  if (player.onGround) return;
   player.gearDown = !player.gearDown;
   if (player.gearDown && player.spec.sweep && player.sweepWant) say(`Gear down. Wings are back: ${keyOf('KeyV')} to put them out for landing`, 4);
-  else say(player.gearDown ? 'Gear and flaps down' : 'Gear and flaps up', 2);
 }
 // One key for whatever a type can change about itself in flight: the Tomcat's wings, the Harrier's nozzles.
 function toggleMode() {
   if (game.state !== 'play' || !player.alive) return;
-  if (!player.spec.sweep && !player.spec.vtol) { say('This aircraft has no other mode', 2); return; }
+  if (!player.spec.sweep && !player.spec.vtol) return;
   player.sweepWant = player.sweepWant ? 0 : 1;
-  if (player.spec.vtol) say(player.sweepWant ? 'Nozzles down: throttle is now up and down' : 'Nozzles aft: full throttle to fly away', 3);
-  else say(player.sweepWant ? 'Wings back: fast, wide turns' : 'Wings out: slow, tight turns', 2.5);
 }
 let padGearLatch = false;
 function readInput(dt) {
@@ -3226,7 +3330,7 @@ function lowGround(e, out, threat) {
   return out;
 }
 // Radio calls about what the enemy is doing. They never talk over a more important message or each other.
-function chatter(text) { if (game.msgT <= 0 && game.time - game.chatT > 6) { say(text, 2.5); game.chatT = game.time; } }
+function chatter() {}   // enemy radio calls used to be shown; the owner did not want to be told what the bandits are doing
 
 // Each enemy pilot is in one of a few moods. attack: hunt the player. break: hard turns and reversals with the
 // player behind. valley: dive for low ground and run along it. zoom: trade speed for height. extend: open the
@@ -3580,19 +3684,19 @@ function bomberFire(dt) {
   const p = player; if (!p.fire || !p.alive) return;
   p.hp -= 2.5 * dt; if (p.hp <= 0) { kill(p); return; }
   p.fireOut = p.thr < 0.3 ? p.fireOut + dt : 0;
-  if (p.fireOut > 3 || p.onGround) { p.fire = 0; say('Fire is out', 3); }
+  if (p.fireOut > 3 || p.onGround) p.fire = 0;
   if (Math.random() < dt * 25) puff(_pp.copy(p.pos).addScaledVector(p.fwd(_a), -4), _pv.copy(p.vel).multiplyScalar(0.2), 0.7, 3, 7, 1, 0.5, 0.1, 0.9);
 }
-function turretFire(ac, dt) {
+function turretFire(ac, dt, foes = enemies, mul = 1) {
   const tu = ac.spec.turret; ac.turCd = Math.max(0, (ac.turCd || 0) - dt);
   if (!ac.alive || ac.onGround) return;
   ac.fwd(_a); let best = null, bd = tu.range;
-  for (const e of enemies) if (e.alive) { const d = _b.copy(e.pos).sub(ac.pos).length(); if (d < bd && _b.dot(_a) / d < -0.35) { bd = d; best = e; } }
+  for (const e of foes) if (e.alive) { const d = _b.copy(e.pos).sub(ac.pos).length(); if (d < bd && _b.dot(_a) / d < -0.35) { bd = d; best = e; } }
   if (!best || ac.turCd > 0 || bullets.length >= MAXB) return;
   ac.turCd = 1 / tu.rof;
   const tail = ac.pos.clone().addScaledVector(_a, -ac.spec.length / 2 - 1), t = bd / tu.speed;
   const v = _b.copy(best.pos).addScaledVector(best.vel, t).sub(tail).addScaledVector(ac.vel, -t).normalize().add(_c.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.03)).multiplyScalar(tu.speed).add(ac.vel).clone();
-  bullets.push({ p: tail, v, life: 1.5, owner: ac, dmg: tu.dmg });
+  bullets.push({ p: tail, v, life: 1.5, owner: ac, dmg: tu.dmg * mul });
   if (ac.isPlayer) sound.burst(700, 0.05, 0.15);
 }
 function fireStores(ac, dt) {
@@ -3769,7 +3873,7 @@ function simulate(dt) {
     if (player.spec.stores.type === 'bomb' && !game.tgt && game.airborne) { placeTarget(); say('Target marked: bomb the depot', 4); }
     if (player.spec.escort && game.airborne && !game.escorted && !game.peace) { game.escorted = true; if (game.wave === 0) game.waveT = Math.max(game.waveT, 30); spawnEscorts(500); say('Escorts joining. Bandits cannot find you above 20,000 ft', 6); }
     const hid = !!(player.spec.escort && player.alive && player.pos.y > HIDE_ALT);   // a plain boolean: `undefined` here re-sent the message every frame for fighters
-    if (hid !== !!game.hidden) { game.hidden = hid; say(hid ? 'Above 20,000 ft: the bandits have lost you' : 'Below 20,000 ft: they can see you again', 4); }
+    if (hid !== !!game.hidden) game.hidden = hid;
     if (!game.airborne && agl > 100) { game.airborne = true; game.needsService = true; game.waveT = Math.max(game.waveT, 4); }
     if (game.needsService && player.onGround && player.speed < 1.5 && (nearAirfield(player) || onDeck(player.pos.x, player.pos.z))) {
       game.needsService = false; game.airborne = false;
@@ -3789,7 +3893,7 @@ function simulate(dt) {
       if (game.waveT <= 0) spawnWave();
     }
   }
-  game.msgT -= dt; game.hitFlash = Math.max(0, game.hitFlash - dt * 2.5); game.shake = Math.max(0, game.shake - dt * 2.5);
+  game.msgT -= dt; game.noteT = (game.noteT || 0) - dt; game.hitFlash = Math.max(0, game.hitFlash - dt * 2.5); game.shake = Math.max(0, game.shake - dt * 2.5);
 }
 
 // ───────────────────────── camera / render sync ─────────────────────────
@@ -3818,10 +3922,10 @@ function updateCamera(dt) {
     ac.mesh.userData.stores.forEach((st, i) => { st.visible = i < ac.msl; });
     for (const gl of ac.mesh.userData.glows) gl.scale.setScalar(0.35 + Math.min(ac.thr, 1) * 0.55 + Math.max(0, ac.thr - 1) * 1.2);
     const ud2 = ac.mesh.userData, props = ud2.props || (ud2.prop ? [{ prop: ud2.prop, disc: ud2.propDisc }] : []);
-    props.forEach(({ prop, disc }, i) => {
+    props.forEach(({ prop, disc, dir = 1, eng }, i) => {
       // Blades are visible at idle and fade into a disc as revs rise. A stopped engine's propeller barely turns.
-      const revs = ac.alive && i >= (ac.engOut || 0) ? 0.25 + 0.75 * ac.thr : 0.03;
-      prop.rotation.z -= revs * 50 * dt;
+      const revs = ac.alive && (eng ?? i) >= (ac.engOut || 0) ? 0.25 + 0.75 * ac.thr : 0.03;
+      prop.rotation.z -= dir * revs * 50 * dt;
       disc.material.opacity = 0.22 * revs;
       for (const b of prop.children) if (b !== disc) b.visible = revs < 0.5;
     });
@@ -4075,9 +4179,22 @@ function drawHUD() {
       hud.restore(); hud.lineWidth = 1.5; hud.strokeStyle = HUDC;
       if (c.label) { text(c.label, cx, y + k + 30, 24, 'center', col); text(now ? 'NOW' : `in ${Math.ceil(c.t)}`, cx, y + k + 54, 16, 'center', col); }
     }
+    // Mission panel, top right, there the whole time: name, the briefing, what to do now, and the latest news in one line.
+    let panelH = 0;
+    const wrap = (str, wid, px) => { const rows = ['']; hud.font = `${px}px ui-monospace, Menlo, Consolas, monospace`; for (const wd of str.split(' ')) { const cur = rows[rows.length - 1]; if (cur && hud.measureText(cur + ' ' + wd).width > wid) rows.push(wd); else rows[rows.length - 1] = cur ? cur + ' ' + wd : wd; } return rows; };
+    if (mm) {
+      const PW = Math.min(340, W * 0.3), x1 = W - 24; let y = 30;
+      text(mm.def.name.toUpperCase(), x1, y, 14, 'right', '#ffffff'); y += 6;
+      for (const r of wrap(mm.def.brief, PW, 11)) text(r, x1, y += 14, 11, 'right', '#d0dad3');
+      y += 8;
+      for (const r of wrap(mm.objective || '', PW, 13)) text(r, x1, y += 17, 13, 'right', '#ffe27a');
+      if (mm.progress != null) { y += 8; hud.strokeStyle = '#ffe27a'; hud.strokeRect(x1 - 220, y, 220, 8); hud.fillStyle = '#ffe27a'; hud.fillRect(x1 - 220, y, 220 * clamp(mm.progress, 0, 1), 8); hud.strokeStyle = HUDC; hud.fillStyle = HUDC; y += 8; }
+      if (game.noteT > 0) { y += 4; for (const r of wrap(game.note, PW, 13)) text(r, x1, y += 17, 13, 'right', '#ffffff'); }
+      panelH = y;
+    } else if (game.noteT > 0) text(game.note, 24, 34, 13, 'left', '#dfe8e1');
     if (mm && mm.radar && p.alive) {
       // A scope, own nose at the top: other aircraft, the rings inside which a patrol can see you, and targets.
-      const R = Math.min(92, HH * 0.13), x0 = W - R - 26, y0 = R + 64, k = R / mm.radar, f = p.fwd(_d), fl = Math.hypot(f.x, f.z) || 1, fx = f.x / fl, fz = f.z / fl;
+      const R = Math.min(92, HH * 0.13), x0 = W - R - 26, y0 = R + panelH + 34, k = R / mm.radar, f = p.fwd(_d), fl = Math.hypot(f.x, f.z) || 1, fx = f.x / fl, fz = f.z / fl;
       const at = (q) => { const dx = q.x - p.pos.x, dz = q.z - p.pos.z; let X = (dz * fx - dx * fz) * k, Y = -(dx * fx + dz * fz) * k; const l = Math.hypot(X, Y), out = l > R - 5; if (out) { X *= (R - 5) / l; Y *= (R - 5) / l; } return [x0 + X, y0 + Y, out]; };
       hud.save(); hud.lineWidth = 1; hud.beginPath(); hud.arc(x0, y0, R, 0, 6.3); hud.fillStyle = 'rgba(0,14,10,0.62)'; hud.fill(); hud.strokeStyle = HUDC; hud.stroke();
       hud.globalAlpha = 0.3; hud.beginPath(); hud.arc(x0, y0, R / 2, 0, 6.3); hud.stroke(); hud.globalAlpha = 1; hud.beginPath(); hud.arc(x0, y0, R, 0, 6.3); hud.clip();
@@ -4099,10 +4216,6 @@ function drawHUD() {
       const w = mm.warn;
       if (!w.flash || Math.floor(game.time * 5) % 2) text(w.text, cx, cy + 124, w.flash ? 20 : 15, 'center', w.col);
       if (w.bar != null) { hud.strokeStyle = w.col; hud.fillStyle = w.col; hud.strokeRect(cx - 90, cy + 134, 180, 8); hud.fillRect(cx - 90, cy + 134, 180 * clamp(w.bar, 0, 1), 8); hud.strokeStyle = HUDC; hud.fillStyle = HUDC; }
-    }
-    if (mm) {
-      text(mm.objective || '', 24, 34, 15, 'left', '#ffe27a');
-      if (mm.progress != null) { hud.strokeStyle = '#ffe27a'; hud.strokeRect(24, 44, 220, 10); hud.fillStyle = '#ffe27a'; hud.fillRect(24, 44, 220 * clamp(mm.progress, 0, 1), 10); hud.strokeStyle = HUDC; hud.fillStyle = HUDC; }
     }
     // Runway marker, so the airfield can be found from anywhere.
     const rdist = Math.hypot(p.pos.x - AIRFIELD.x, p.pos.z - AIRFIELD.z);
