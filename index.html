@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec c · Lancaster dam run</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec d · dam fighters attack from behind</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -2975,11 +2975,32 @@ const MISSIONS = [
       m.onBomb = (q) => { const [al, ac] = local(q); if (Math.abs(al) < 90 && Math.abs(ac) < 300) m.breach(); };
       m.scramble = (n2) => {
         const fw = _m1.set(p.vel.x, 0, p.vel.z).normalize();
-        for (let i = 0; i < n2; i++) { const pos = p.pos.clone().addScaledVector(fw, 6000 + i * 300); pos.x += (i ? 1 : -1) * 700; pos.y = Math.max(p.pos.y, groundAt(pos.x, pos.z)) + 900; spawnEnemy(PLANES.bf109, pos, p.pos, 0.6, {}); }
+        // They arrive behind and to either side, already pointing the bomber's way: coming head-on they overshot and
+        // spent so long turning round that the owner could simply run away.
+        for (let i = 0; i < n2; i++) {
+          const sd = i % 2 ? 1 : -1, pos = p.pos.clone().addScaledVector(fw, -1000 - (i >> 1) * 250); pos.x += fw.z * sd * 130; pos.z -= fw.x * sd * 130;
+          pos.y = Math.max(p.pos.y + 70, groundAt(pos.x, pos.z) + 120);
+          const e = spawnEnemy(PLANES.bf109, pos, pos.clone().add(fw), 0.95, { drone: true, gunMul: DAM_GUN });
+          e.vel.setLength(150); e.hp *= DAM_HP; e.hunt = { sd, back: 260 + (i % 2) * 110, t: i % 2 ? -2 : 0 };
+        }
       };
     },
     update(m, dt) {
       const p = player, G = m.G, k = clamp(Math.round((13400 - p.pos.z) / 200), 0, G.length - 1), over = p.pos.y - G[k].y, [al, ac] = m.local(p.pos);
+      // The ordinary enemy pilot is poor against a slow bomber: he zooms up, seldom fires and is picked off by the
+      // tail gunner. These sit close astern firing for DAM_PASS seconds, drop back out of the gunner's reach, and return.
+      for (const e of enemies) if (e.alive && e.hunt && p.alive) {
+        const h = e.hunt, c = e.ctrl, d = e.pos.distanceTo(p.pos); h.t += dt; if (h.t > DAM_PASS + DAM_REST) h.t = 0;
+        const run = h.t >= 0 && h.t < DAM_PASS, want = run ? h.back : 820;
+        if (run && d < 700) { const t = d / e.spec.gun.speed; flyDir(e, _m1.copy(p.vel).sub(e.vel).multiplyScalar(t).add(p.pos).sub(e.pos), 0.8); }
+        else formFly(e, p, [h.sd * (run ? 0 : 140), run ? 8 : 50, want]);
+        const off = Math.acos(clamp(e.fwd(_m2).dot(_m1.copy(p.pos).sub(e.pos).normalize()), -1, 1));
+        const vw = p.speed + clamp((d - want) * 0.12, -25, 45); c.throttle = clamp(0.6 + (vw - e.speed) * 0.08, 0, 1); c.brake = e.speed > vw + 12 ? 1 : 0;
+        c.fire = run && d < 600 && off < 0.045;
+        // Nothing is worth a hillside: with ground close ahead the pass is abandoned for a pull up.
+        const gh = Math.max(groundAt(e.pos.x + e.vel.x * 1.5, e.pos.z + e.vel.z * 1.5), groundAt(e.pos.x + e.vel.x * 3, e.pos.z + e.vel.z * 3), groundAt(e.pos.x, e.pos.z));
+        if (e.pos.y - gh < 45) { flyDir(e, _m1.copy(e.vel).setY(0).normalize().setY(0.5), 0.9); c.throttle = 1; c.brake = 0; c.fire = false; }
+      }
       // The wall itself: a bomb or an aircraft that meets it below the crest has hit it.
       const inWall = (q) => { const [a, c] = m.local(q); return Math.abs(a) < 16 && q.y < m.crest && Math.abs(c) < 335 && !(m.breached && Math.abs(c) < 75); };
       if (p.alive && inWall(p.pos)) { kill(p); destroy(p); }
@@ -3088,7 +3109,7 @@ function parseRoute(text) {
 // The river gorge's middle line from the sea to its head, a point every 200 m going north: found by looking for the lowest
 // ground near where the last point was, because the terrain's warp moves it off the formula that cut it.
 let gorgeCache = null;
-const DAM_RUN = 11000;
+const DAM_RUN = 11000, DAM_GUN = 0.3, DAM_HP = 2, DAM_PASS = 7, DAM_REST = 5;
 function gorgeLine() {
   if (gorgeCache) return gorgeCache;
   const P = []; let last = 1250, span = 800;
@@ -3299,7 +3320,8 @@ function aiUpdate(e, dt) {
   // bursts with a breather between and never has someone parked behind it that it cannot shake.
   if (p.spec.engines && ai.state === 'attack') {
     ai.passT = dist < 800 ? (ai.passT || 0) + dt : ai.passT || 0;
-    if (ai.passT > 5 || dist < 220) { ai.passT = 0; ai.state = 'extend'; ai.stateT = 8 + Math.random() * 6; }
+    // `press` (the dam run's fighters) holds the pass twice as long and comes back almost at once.
+    if (ai.passT > (ai.press ? 10 : 5) || dist < (ai.press ? 130 : 220)) { ai.passT = 0; ai.state = 'extend'; ai.stateT = ai.press ? 2.5 + Math.random() * 1.5 : 8 + Math.random() * 6; }
   }
   const low = ai.state === 'valley' || ai.state === 'flee';
 
@@ -3434,7 +3456,7 @@ function fireGuns(ac, dt) {
     ac.fwd(_a);
     if (ac.isPlayer) gunAssist(ac, _a);
     const v = new V3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(gun.spread).add(_a).multiplyScalar(gun.speed).add(ac.vel);
-    bullets.push({ p: ac.pos.clone().addScaledVector(_a, ac.spec.length / 2 + 1), v, life: 2.2, owner: ac, dmg: gun.dmg * (ac.isPlayer ? GUN_BOOST : ac.friendly ? 1 : 0.35) });
+    bullets.push({ p: ac.pos.clone().addScaledVector(_a, ac.spec.length / 2 + 1), v, life: 2.2, owner: ac, dmg: gun.dmg * (ac.isPlayer ? GUN_BOOST : ac.friendly ? 1 : 0.35 * ((ac.ai && ac.ai.gunMul) || 1)) });
     if (ac.isPlayer) { sound.burst(900 + Math.random() * 500, 0.07, 0.35); game.shake = Math.max(game.shake, 0.12); }
     else if (ac.pos.distanceTo(player.pos) < 1500) sound.burst(500, 0.06, 0.12);
   }
