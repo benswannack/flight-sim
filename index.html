@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec q · smarter bandits</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec r · smaller gun ring</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -3711,7 +3711,7 @@ const STEP = 1 / 120;
 // Gun help for the player: when the nose is close to the right lead on an enemy, the rounds are bent most of the way
 // onto it. Getting into position is still the player's job; the last couple of degrees are forgiven.
 let AB_KICK = 1.4;
-let GUN_ASSIST = 0.05, GUN_PULL = 0.55, GUN_BOOST = 1.3, GUN_RING = 0.035;
+let GUN_ASSIST = 0.04, GUN_PULL = 0.45, GUN_BOOST = 1.3, GUN_RING = 0.025;
 const _ga = new V3();
 // How far off the lead point the nose may be and still hit: what is left of the error after the help has to fit
 // inside the target. It widens as the range closes, and the sight ring is drawn at exactly this size.
