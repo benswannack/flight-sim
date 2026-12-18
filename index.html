@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec s · bandits turn and fight</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec t · teamwork and pilot types</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -2209,7 +2209,11 @@ function resetGame(startMode = game.startMode) {
 }
 
 // nerve: the share of damage a pilot takes before he panics. boomer: slashes through and extends instead of turning.
-const newAI = (skill, i = 0) => ({ skill, nerve: 0.3 + Math.random() * 0.45, boomer: Math.random() < 0.4, side: i % 2 ? 1 : -1,
+// type: how he likes to fight, so that one bandit is not like the next. turner: stays in the turning fight. slasher:
+// dives through fast and climbs away to come again. patient: circles wide and above and comes in when the target is
+// looking elsewhere. reckless: straight in, head-on, firing early, slow to defend himself.
+const AI_TYPES = ['turner', 'turner', 'turner', 'slasher', 'slasher', 'slasher', 'patient', 'patient', 'reckless', 'reckless'];
+const newAI = (skill, i = 0, type = AI_TYPES[Math.floor(Math.random() * AI_TYPES.length)]) => ({ skill, type, nerve: type === 'reckless' ? 0.8 : 0.3 + Math.random() * 0.45, boomer: type === 'slasher', side: i % 2 ? 1 : -1, inT: 0, holdT: 0,
   state: 'attack', stateT: 0, threatT: 0, freezeT: 0, flipT: 0, seenT: 0, lockT: 0, panicked: false, jink: new V3(), jinkT: 0, noise: new V3(), burst: 0 });
 // Bombers cannot fight, so two fighters fly with them. Each picks a bandit near the bomber and fights it with the
 // enemy's own AI; with nothing to shoot they sit off the bomber's wings.
@@ -2259,8 +2263,11 @@ function spawnWave() {
   // A bomber's waves are bigger, because its escorts take the first of them: see below.
   const n = player.spec.escort ? Math.min(game.wave + 1, 5, 6 - enemies.filter((e) => e.alive).length) : Math.min(game.wave, 3);
   game.waveClock = 0;
-  player.fwd(_a); _a.y = 0; _a.normalize();
+  // A wave comes from any side, not always from dead ahead (the owner's request).
+  const brg = Math.random() * Math.PI * 2;
+  player.fwd(_a); _a.y = 0; _a.normalize().applyAxisAngle(UP, -brg);
   _b.set(-_a.z, 0, _a.x);
+  const clock = Math.round(brg / (Math.PI / 6)) % 12 || 12;
   for (let i = 0; i < n; i++) {
     const e = new Aircraft(PLANES[player.spec.foe] || player.spec, false);   // `foe`: types that meet another type and not their own
     e.pos.copy(player.pos).addScaledVector(_a, 4500 + i * 500).addScaledVector(_b, (i - (n - 1) / 2) * 900 + (Math.random() - 0.5) * 1200);
@@ -2276,7 +2283,7 @@ function spawnWave() {
     enemies.push(e);
   }
   const thru = escortsUp().length ? Math.min(1, Math.max(0, n - escortsUp().length)) : n;
-  say(player.spec.escort ? `Wave ${game.wave}: ${n} bandits. ${thru ? thru + ' coming for you' : 'Escorts have them'}` : n === 1 ? `Wave ${game.wave}: one bandit, 12 o'clock` : `Wave ${game.wave}: ${n} bandits`, 3.5);
+  say(player.spec.escort ? `Wave ${game.wave}: ${n} bandits. ${thru ? thru + ' coming for you' : 'Escorts have them'}` : n === 1 ? `Wave ${game.wave}: one bandit, ${clock} o'clock` : `Wave ${game.wave}: ${n} bandits, ${clock} o'clock`, 3.5);
 }
 
 const overText = (what) => (game.mode === 'mission' ? `Mission failed: ${what.toLowerCase()}. Enter to try again, ${keyOf('KeyN')} for the menu` : `${what}. Press Enter to fly again`);
@@ -3491,6 +3498,26 @@ function formFly(ac, lead, off) {
   const dir = _t1.copy(lead.vel).normalize().addScaledVector(err, 1 / 500);
   cruiseFly(ac, dir, lead.speed + clamp(along * 0.15, -30, 40), 120, 0.8);
 }
+// Bandits hunting the player in a group share the work. One is the `lead` and fights; the others are `support`: they
+// hold wide and above and come in when the player is looking elsewhere, and all of them pile in the moment the player
+// gets behind one of them, who for his part turns toward his friends to drag the player in front of their guns.
+let teamT = 0;
+function teamUpdate(dt) {
+  if ((teamT -= dt) > 0) return;
+  teamT = 0.5;
+  const L = enemies.filter((e) => e.alive && e.ai && !e.ai.drone && !e.ai.target && !e.ai.evader);
+  for (const e of L) { e.ai.role = null; e.ai.mate = null; e.ai.leadChased = false; }
+  if (L.length < 2 || !player.alive || player.spec.engines) return;
+  const pf = player.fwd(_t1);
+  const chasedBy = (e) => { const d = e.pos.distanceTo(player.pos); _t2.copy(e.pos).sub(player.pos).normalize(); return d < 1200 && pf.dot(_t2) > 0.9 && e.fwd(_t3).dot(_t2) > 0; };
+  let lead = null, best = 1e9;
+  for (const e of L) { const sc = e.pos.distanceTo(player.pos) * (chasedBy(e) ? 0.3 : 1) * (e.ai.wasLead ? 0.7 : 1); if (sc < best) { best = sc; lead = e; } }
+  const ch = chasedBy(lead);
+  for (const e of L) {
+    e.ai.wasLead = e === lead; e.ai.role = e === lead ? 'lead' : 'support'; e.ai.leadChased = ch; e.ai.mate = lead;
+    if (e === lead) { let bd = 1e9; for (const o of L) if (o !== e) { const d = o.pos.distanceToSquared(e.pos); if (d < bd) { bd = d; e.ai.mate = o; } } }
+  }
+}
 function aiUpdate(e, dt) {
   // A bandit sent against the escorts moves on to another escort when his goes down, and only to the bomber when none are left.
   if (e.ai.escOnly && !(e.ai.target && e.ai.target.alive)) { const up = escortsUp(); e.ai.target = up.length ? up[Math.floor(Math.random() * up.length)] : null; }
@@ -3529,7 +3556,14 @@ function aiUpdate(e, dt) {
   const defend = () => {
     const r = Math.random(), wrong = Math.random() < (1 - ai.skill) * 0.35 ? -1 : 1;
     ai.state = 'break'; ai.stateT = 3 + Math.random() * 2; ai.side = breakSide() * wrong; ai.revT = 0; ai.def = 'turn';
-    ai.chop = Math.random() < ai.skill;   // whether he thinks to slow down and let a fast attacker fly past
+    ai.chop = ai.type === 'turner' || Math.random() < ai.skill;   // whether he thinks to slow down and let a fast attacker fly past
+    // With a friend near, turn toward him and keep the speed up: the attacker who follows is led across the friend's nose.
+    const mt = ai.mate; ai.drag = false;
+    if (mt && mt.alive && p === player && Math.random() < ai.skill && mt.pos.distanceTo(e.pos) < 5000) {
+      const ms = _t1.set(1, 0, 0).applyQuaternion(e.quat).dot(_t2.copy(mt.pos).sub(e.pos));
+      ai.side = ms >= 0 ? 1 : -1; ai.drag = true; ai.chop = false; ai.stateT = 5 + Math.random() * 2; return;
+    }
+    if (ai.type === 'slasher' && e.speed > e.spec.vStall * 2.4) { ai.def = 'up'; ai.defT = 2 + Math.random(); return; }
     // Only a rattled pilot dives for the valley now: the owner found chasing a runner slow and dull.
     if (panic && r < 0.2) { ai.state = 'valley'; ai.stateT = 4 + Math.random() * 2; }
     else if (r < 0.5 && e.speed > e.spec.vStall * 2.7) { ai.def = 'up'; ai.defT = 2 + Math.random(); }
@@ -3546,7 +3580,8 @@ function aiUpdate(e, dt) {
   if (ai.state === 'attack') {
     // Better pilots notice someone behind them sooner.
     ai.commitT = (ai.commitT || 0) - dt;
-    if (ai.commitT <= 0 && ai.threatT > (panic ? 0.15 : 0.2 + (1 - ai.skill) * 0.8)) {
+    if (ai.role === 'support' && ai.leadChased) ai.inT = Math.max(ai.inT, 3);   // a friend has someone on his tail: go and get him
+    if (ai.commitT <= 0 && ai.threatT > (panic ? 0.15 : ai.type === 'reckless' ? 1.6 : 0.2 + (1 - ai.skill) * 0.8)) {
       const r = Math.random(), high = agl0 > 1200;
       // Display-team tricks for pilots who have them: a corkscrew that is hard to track, or rolling over and pulling through.
       if (ai.tricks && !panic && r < 0.3) { ai.state = 'barrel'; ai.stateT = 3.5 + Math.random() * 2; }
@@ -3558,7 +3593,7 @@ function aiUpdate(e, dt) {
     // Turning has not shaken him off, so try something else: reverse, or now and then a short dash through low ground.
     // A defensive move that has not shaken the attacker is not repeated: he commits to hauling his nose round onto
     // him and fighting, and will not go defensive again for a few seconds. A fight of turns, not a chase.
-    ai.state = 'attack'; ai.commitT = 4 + Math.random() * 3; ai.threatT = 0;
+    ai.state = 'attack'; ai.commitT = (4 + Math.random() * 3) * (ai.type === 'turner' ? 1.5 : 1); ai.threatT = 0;
   }
   if (ai.state === 'extend' && threatened && !big0) { ai.state = 'attack'; ai.commitT = 4 + Math.random() * 3; ai.threatT = 0; }
   // The defence has worked the moment the attacker is in front of the wing line, or has been off him for a second:
@@ -3582,7 +3617,7 @@ function aiUpdate(e, dt) {
     // bandit left to fire for the whole pass shot one down from full health in two seconds.
     if (ai.passT > (ai.press ? 10 : 5) || dist < (ai.press ? 130 : 220) || (p.isPlayer && (ai.shotT || 0) > BOMBER_BURST)) { ai.passT = 0; ai.shotT = 0; ai.state = 'extend'; ai.stateT = ai.press ? 2.5 + Math.random() * 1.5 : 8 + Math.random() * 6; }
   }
-  ai.wasAhead = ahead > 0;
+  ai.wasAhead = ahead > 0; ai.inT -= dt;
   const low = ai.state === 'valley';
 
   const hNow = groundAt(e.pos.x, e.pos.z);
@@ -3605,7 +3640,7 @@ function aiUpdate(e, dt) {
   } else if (ai.state === 'break') {
     // Turn hard into the attacker. When he slides across to the outside of the turn he has overshot: roll back the
     // other way after a moment's reaction, which is what puts a defender behind his attacker.
-    if (!e.inbound) {
+    if (!e.inbound && !ai.drag) {
       ai.revT = sd * ai.side < -0.2 && dist < 1000 ? (ai.revT || 0) + dt : 0;
       if (ai.revT > 0.15 + (1 - ai.skill) * 0.7) { ai.side = -ai.side; ai.revT = 0; }
     }
@@ -3625,15 +3660,28 @@ function aiUpdate(e, dt) {
   } else if (ai.state === 'split') {
     dir.set(e.vel.x, 0, e.vel.z).normalize(); dir.y = -2.2;
   } else if (ai.state === 'extend') {
-    dir.set(-toP.x, 0, -toP.z).normalize(); dir.y = 0.15;
-  } else if (dist < 200 && (closing > 15 || pNose < -0.3)) {
+    dir.set(-toP.x, 0, -toP.z).normalize(); dir.y = ai.type === 'slasher' ? 0.35 : 0.15;
+  } else if (dist < (ai.type === 'reckless' ? Math.max(120, closing * 0.45) : Math.max(200, closing * 0.7)) && (closing > 15 || pNose < -0.3)) {
+    // (The faster the two are closing, the earlier he has to move: head-on in jets, 200 m is a quarter of a second.)
     // About to collide, or nose to nose: get out of the way. Sitting close behind someone is not a reason to turn away.
     dir.copy(toP).multiplyScalar(-1); dir.y += 0.6;
     // After a close pass an energy fighter keeps going and comes back with speed; a turn fighter hauls straight round.
     // Only after his own pass at a target in front of him: with the attacker behind, running straight on is just being chased.
     if (ai.boomer && ahead > 0) { ai.state = 'extend'; ai.stateT = 2 + Math.random() * 1.2; }
+  } else if (ai.state === 'attack' && !big0 && p.alive && (ai.type === 'patient' || ai.role === 'support') && ai.role !== 'lead' && ai.inT <= 0 && ai.commitT <= 0 && dist > 600
+    && !(pNose > -0.5 && dist < 2500) && (ai.holdT += dt) < (ai.role ? 14 : 8)) {
+    // Waiting for his moment: circle wide of the target and above it. He comes in when the target's nose is well off
+    // him, or when he has waited long enough, and then stays in for a while (`inT`).
+    const rx = -toP.x, rz = -toP.z, rl = Math.hypot(rx, rz) || 1, dh = dist * rl;
+    dir.set(-rz / rl * ai.side, 0, rx / rl * ai.side).addScaledVector(_d.set(toP.x, 0, toP.z), clamp((dh - 1400) / 700, -1, 1));
+    dir.y = clamp((p.pos.y + 400 - e.pos.y) / 800, -0.4, 0.4);
+  } else if (ai.state === 'attack' && ai.type === 'slasher' && ai.commitT <= 0 && !big0 && dist < 1000 && ahead < 0.7 && e.speed < e.spec.vStall * 2 && !threatened) {
+    // A slasher who has let his speed go does not stay to turn: out and up to get it back, then in again.
+    ai.state = 'extend'; ai.stateT = 3 + Math.random() * 1.5;
+    dir.set(-toP.x, 0, -toP.z).normalize(); dir.y = 0.1;
   } else {
     attacking = true;
+    if (ai.holdT > 0) { ai.holdT = 0; ai.inT = 7 + Math.random() * 4; }
     ai.jinkT -= dt;
     if (ai.jinkT <= 0) {
       ai.jinkT = 0.8 + Math.random() * 1.2;
@@ -3702,7 +3750,7 @@ function aiUpdate(e, dt) {
   const wasFiring = ai.burst > 0;
   ai.burst -= dt; ai.gapT = (ai.gapT || 0) - dt;
   if (wasFiring && ai.burst <= 0) { ai.gapT = panic || big ? 0.2 : 0.5 + Math.random() * (1.7 - ai.skill); ai.early = Math.random() < (1 - ai.skill) * 0.5; }
-  const lax = ai.early && !big && !panic ? 1.6 : 1;
+  const lax = (ai.early || ai.type === 'reckless') && !big && !panic ? 1.6 : 1;
   ai.settleT = attacking && dist < range * lax && off < cone * lax ? (ai.settleT || 0) + dt : 0;
   if (ai.burst <= 0 && ai.gapT <= 0 && ai.settleT > (panic || big || lax > 1 ? 0 : 0.1 + (1 - ai.skill) * 0.4)) ai.burst = panic || big ? 1.2 : 0.4 + Math.random() * 0.5;
   c.fire = attacking && ai.burst > 0 && dist < range * lax * 1.15;
@@ -4034,6 +4082,7 @@ function simulate(dt) {
   game.time += dt;
   const all = [player, ...enemies, ...friends];
   if (player.alive) { if (game.testPilot) game.testPilot(dt); else readInput(dt); }   // testPilot: scripted tests fly the player through it
+  teamUpdate(dt);
   for (const e of enemies) if (e.alive) aiUpdate(e, dt);
   for (const f of friends) if (f.alive && f.auto) f.auto(f, dt);
 
