@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 17 Dec i · Su-27 and Lightning</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec a · yellow-nose Bf 109 E</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -431,7 +431,7 @@ const world = {};
 // That is how mid-90s flight sims textured aircraft, and it keeps camouflage continuous across separate parts.
 const SKINS = {
   spitfire: { a: 0x4b5839, b: 0x687174, under: 0xa9b5bb, scale: 0.2, hard: true, water: -0.14 },
-  bf109: { a: 0x5f6965, b: 0x858d90, under: 0xa5c0cc, scale: 0.45, water: -0.12 },   // grey mottle over pale blue
+  bf109: { a: 0x4f5b50, b: 0x7b8580, under: 0xa5c0cc, scale: 0.45, water: -0.12 },   // grey-green mottle over pale blue
   lancaster: { a: 0x4a5038, b: 0x5e5240, under: 0x131416, scale: 0.07, hard: true, water: 0.55 },   // night bomber: black to well up the sides
   typhoon: { a: 0x8a929a, b: 0x949ca4, under: 0x98a0a8, scale: 0.1, water: -3 },   // one pale grey
   su27: { a: 0x6c88a6, b: 0x9db1c2, under: 0x9cb7cb, scale: 0.12, hard: true, water: -3 },   // two blues in hard-edged patches
@@ -571,9 +571,11 @@ function planeSkin(spec, enemy) {
     label('XM', 6.3, 2.3, 0.5, WHITE);
     streak(side, X(6.6), Y(0), X(8.6), Y(0), 1.4, 0.3);
   } else if (spec.id === 'bf109') {
-    rect(side, X(f0), Y(fy0), fw, fy1 - fy0, YEL);   // yellow rudder and a yellow panel under the nose
-    rect(side, X(-3.6), Y(-0.62), 1.7, 0.42, YEL);
-    label('8', 0.95, 0.1, 0.55, WHITE);
+    // The 1940 look the owner asked for: the whole engine cowl and the whole tail in yellow.
+    rect(side, X(-L / 2), 0, L / 2 - 1.75, SIDE_H, YEL);
+    rect(side, X(4.15), Y(0.42), 1.45, fy1 - 0.42, YEL);
+    rect(side, X(f0), Y(fy0), fw, fy1 - fy0, YEL);
+    label('8', 0.95, 0.1, 0.55, 0x15171a);
     streak(side, X(-1.9), Y(0.1), X(1.2), Y(0.16), 0.22, 0.55);   // exhaust stain
   } else if (spec.id === 'mig15') {
     rect(side, X(-L / 2), 0, L / 2 - 4.55, SIDE_H, RED);   // red nose ring
@@ -799,23 +801,24 @@ function makeModel(spec, enemy) {
     const wt = [0.26, 0.06], tt = [0.08, 0.05], wy = -0.45, te = (x) => 1.05 - (x - 0.3) * 0.1075;
     // Smaller and more angular than the Spitfire: slab sides, a straight tapered wing with rounded tips, a heavy framed hood.
     body([[-3.6, 0.3, 0.33, 0, 2.4], [-3.1, 0.42, 0.48, -0.02, 2.6], [-1.5, 0.45, 0.56, -0.02, 2.8], [-0.2, 0.44, 0.6, 0, 2.8], [1, 0.4, 0.56, 0.02, 2.6], [3, 0.24, 0.38, 0.08, 2.4], [4.6, 0.1, 0.22, 0.16], [5.3, 0.03, 0.1, 0.2]]);
-    add(cone(0.3, 0.9), flat(enemy ? 0x8a2a2a : 0x23272b), 0, 0, -4.05);   // spinner, with the cannon firing through its centre
-    add(tube(0.04, 0.04, 0.3, 6), dark, 0, 0, -4.55);
+    add(cone(0.3, 0.9), flat(enemy ? 0x8a2a2a : 0x23272b), 0, 0, -4.05);
     canopy([[-0.5, 0.14, 0.02, 0.54], [-0.15, 0.28, 0.4, 0.54, 4], [0.9, 0.3, 0.42, 0.54, 4], [1.5, 0.2, 0.18, 0.5, 3]], [-0.15, 0.38, 0.9]);
     add(new THREE.BoxGeometry(0.03, 0.45, 0.07), metal, 0, 1.0, 1.1);   // aerial mast
-    pair([[0.3, -1.15], [4.2, -0.72], [4.75, -0.45], [4.96, 0.0], [4.85, 0.4], [4.6, te(4.6)], [4.6, te(4.6) - 0.35], [2.7, te(2.7) - 0.35], [2.7, te(2.7)], [0.3, 1.05]], wy, wt);
+    pair([[0.3, -1.15], [4.8, -0.66], [4.96, -0.55], [4.96, 0.5], [4.6, te(4.6)], [4.6, te(4.6) - 0.35], [2.7, te(2.7) - 0.35], [2.7, te(2.7)], [0.3, 1.05]], wy, wt);
     hinge([[2.7, te(2.7) - 0.35], [4.6, te(4.6) - 0.35], [4.6, te(4.6)], [2.7, te(2.7)]], wy, wt, { roll: 0.35 });
     hinge([[0.7, 0.62], [2.6, 0.42], [2.6, 0.78], [0.7, 0.98]], wy - 0.14, [0.04, 0.04], { flap: 0.9, tucked: true }, underM);
     pair([[0.05, 4.2], [1.2, 4.38], [1.5, 4.6], [1.5, 4.8], [0.05, 4.8]], 0.5, tt);   // tailplane part way up the fin
     hinge([[0.05, 4.8], [1.5, 4.8], [1.35, 5.15], [0.05, 5.2]], 0.5, tt, { elev: 0.45 });
     fin([[3.9, 0.25], [4.6, 1.28], [4.9, 1.34], [4.9, 0.25]], 0, 0.1);
     rudder([[4.9, 0.1], [4.9, 1.34], [5.15, 1.36], [5.48, 0.9], [5.38, 0.1]], 0, 0.1);
-    add(new THREE.BoxGeometry(0.5, 0.22, 1.0), skin.under, 0, -0.62, -2.5);   // oil cooler under the nose
+    add(new THREE.BoxGeometry(0.5, 0.22, 1.0), enemy ? skin.under : flat(0xd2b03a), 0, -0.62, -2.5);   // oil cooler under the nose
     for (const sx of [-1, 1]) {
       add(new THREE.BoxGeometry(0.06, 0.09, 1.2), dark, sx * 0.46, 0.1, -2.2);        // exhaust stacks
       add(new THREE.BoxGeometry(0.75, 0.2, 1.0), skin.under, sx * 1.5, wy - 0.2, 0.35);   // shallow radiators under the wing roots
       add(new THREE.BoxGeometry(0.72, 0.16, 0.02), hole, sx * 1.5, wy - 0.2, -0.16);
       add(tube(0.03, 0.03, 0.9, 6), dark, sx * 0.17, 0.52, -1.5);                      // machine guns in the cowl top
+      add(tube(0.04, 0.04, 0.7, 6), dark, sx * 2.3, wy + 0.02, -1.15);   // the E's cannon are in the wings
+      add(new THREE.BoxGeometry(0.04, 0.95, 0.07), metal, sx * 0.47, 0.2, 4.6).rotation.z = -sx * 0.95;   // and its tailplane is braced
     }
     const prop = new THREE.Group(); prop.position.set(0, 0, -3.72);
     for (let i = 0; i < 3; i++) { const a = (i * Math.PI * 2) / 3, b = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.5, 0.04), dark); b.position.set(Math.sin(a) * 0.8, Math.cos(a) * 0.8, 0); b.rotation.z = -a; prop.add(b); }
@@ -1282,8 +1285,8 @@ const PLANES = {
     hp: 70, hitRadius: 5, cruise: 110, foe: 'bf109', cam: { h: 3.2, d: 15, eye: [0, 0.8, 0.5] },
   },
   bf109: {
-    name: 'Bf 109', full: 'Messerschmitt Bf 109 G', blurb: 'The Spitfire\'s rival. Smaller, a little faster and quicker in the climb, but it cannot turn with one. A cannon in the nose.',
-    colors: [0x5f6965, 0x858d90],
+    name: 'Bf 109', full: 'Messerschmitt Bf 109 E', blurb: 'The Spitfire\'s rival of 1940, yellow nose and tail. Smaller, a little faster and quicker in the climb, but it cannot turn with one.',
+    colors: [0x4f5b50, 0xd2b03a],
     // Inertias scaled from the Spitfire's by mass and span. The smaller wing is the point: it is the faster of the two and
     // turns wider. Its wheels are 3 m apart for the same reason as the Spitfire's (real: 2 m).
     mass: 3100, I: [8600, 12000, 3900], span: 9.92, length: 9.0,
@@ -1293,7 +1296,7 @@ const PLANES = {
     topSpeed: { mil: 156 },
     limits: { g: 7, pitchRate: 0.58, rollRate: 2.1, rollVref: 100 },
     sideArea: 1.4, vertArea: 1.4, brakeArea: 0.3,
-    gun: { name: 'MG 151 20 mm', rounds: 200, rof: 16, speed: 800, dmg: 19, spread: 0.003 },
+    gun: { name: 'MG FF 20 mm', rounds: 200, rof: 16, speed: 800, dmg: 19, spread: 0.003 },
     gear: { main: [1.5, -1.6, -0.9], nose: [0, -0.55, 4.7], belly: -0.7, tipY: 0.2, maxSink: 6.5, area: 0.5, fold: { main: 'out', nose: 'fixed' }, top: -0.5 },
     stores: { type: 'none', n: 0, at: [] }, flares: 0,
     hp: 65, hitRadius: 5, cruise: 112, foe: 'spitfire', cam: { h: 3.2, d: 14.5, eye: [0, 0.78, 0.4] },
