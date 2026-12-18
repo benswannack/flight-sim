@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec i · stronger air brake</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec j · speed in m/s</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -2165,7 +2165,7 @@ function resetGame(startMode = game.startMode) {
   if (startMode === 'runway') {
     player.pos.set(AIRFIELD.x, AIRFIELD.h - player.spec.gear.main[1] - 0.2, AIRFIELD.z + AIRFIELD.len / 2 - 200); player.vel.set(0, 0, 0);
     player.ctrl.throttle = 0; player.thr = 0; player.gearDown = true; player.gear = 1;
-    say(`${keyOf('ShiftLeft')}: power.  Pull back at ${Math.round(player.spec.vStall * 1.944 * 1.15 / 5) * 5} kt${player.spec.gear.fixed ? '' : `.  ${keyOf('KeyG')}: gear up`}`, 10);
+    say(`${keyOf('ShiftLeft')}: power.  Pull back at ${Math.round(player.spec.vStall * 1.15)} m/s${player.spec.gear.fixed ? '' : `.  ${keyOf('KeyG')}: gear up`}`, 10);
   } else if (startMode === 'carrier') {
     player.pos.set(CARRIER.x, CARRIER.h - player.spec.gear.main[1] - 0.2, CARRIER.z + CARRIER.len / 2 - 28); player.vel.set(0, 0, 0);
     player.ctrl.throttle = 0; player.thr = 0; player.gearDown = true; player.gear = 1;
@@ -3252,7 +3252,7 @@ const MISSIONS = [
         else say(`Another engine has stopped. ${n - p.engOut} of ${n} left`, 5);
       }
       // On two or three engines it only climbs if it is flown slowly, which nobody would guess: say so once the fire is dealt with.
-      if (m.wasFire && !p.fire && p.alive && !p.onGround) say(`Fire out. Full power again (${keyOf('ShiftLeft')}). It climbs best slow: hold about 220 knots to get over the mountains, or go round them`, 8);
+      if (m.wasFire && !p.fire && p.alive && !p.onGround) say(`Fire out. Full power again (${keyOf('ShiftLeft')}). It climbs best slow: hold about 110 m/s to get over the mountains, or go round them`, 8);
       m.wasFire = p.fire;
       m.nav = m.home; m.navLabel = 'RUNWAY';
       m.objective = d > 7000 ? `Get it home: runway ${(d / 1000).toFixed(1)} km · engines ${n - p.engOut}/${n}` : p.gearDown ? 'Land and stop on the runway' : `Gear down (${keyOf('KeyG')}), then land and stop on the runway`;
@@ -4200,9 +4200,9 @@ function drawHUD() {
     }
 
     // Tapes and readouts.
-    const kts = p.speed * 1.944, ft = p.pos.y * 3.281, agl = (p.pos.y - groundAt(p.pos.x, p.pos.z)) * 3.281;
+    const ft = p.pos.y * 3.281, agl = (p.pos.y - groundAt(p.pos.x, p.pos.z)) * 3.281;
     const lx = cx - Math.min(330, W * 0.3), rx = cx + Math.min(330, W * 0.3);
-    hud.strokeRect(lx - 74, cy - 16, 74, 30); text(kts.toFixed(0), lx - 8, cy + 6, 20, 'right'); text('KTS', lx - 74, cy - 22, 11);
+    hud.strokeRect(lx - 74, cy - 16, 74, 30); text(p.speed.toFixed(0), lx - 8, cy + 6, 20, 'right'); text('M/S', lx - 74, cy - 22, 11);
     hud.strokeRect(rx, cy - 16, 86, 30); text((Math.round(ft / 10) * 10).toFixed(0), rx + 78, cy + 6, 20, 'right'); text('FT', rx + 68, cy - 22, 11);
     text('AGL ' + (Math.round(agl / 10) * 10).toFixed(0), rx + 86, cy + 32, 12, 'right');
     text('G   ' + p.g.toFixed(1), lx - 74, cy + 34, 13);
