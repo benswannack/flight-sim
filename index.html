@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec g · gentler landing aid</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec h · lighter bombers</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1259,6 +1259,9 @@ function makeModel(spec, enemy) {
 // Physical numbers are public figures for each type at a typical combat weight. Inertias are published
 // for the F-16 and scaled from those by mass and size for the others. Drag is not entered: derive() solves it from top speed.
 // Body axes: forward −Z, right +X, up +Y. So +ω.x pitches up, +ω.y yaws left, +ω.z rolls left.
+// The owner does not want bombers to be tanks: modest health, only a little shrugged off, and friendly fighters to draw
+// the bandits away where a bomber has to fly in the open.
+const BOMBER_ARMOUR = 0.8, BOMBER_BURST = 0.7;   // seconds of fire a bandit gets in one pass at the player's bomber
 const PLANES = {
   typhoon: {
     name: 'Typhoon', full: 'Eurofighter Typhoon', blurb: 'Modern delta with foreplanes. The best turner of the jets, supersonic without afterburner, six missiles.',
@@ -1428,7 +1431,7 @@ const PLANES = {
     turret: { range: 700, rof: 10, speed: 750, dmg: 4 },
     gear: { main: [3.6, -3.3, -1.2], nose: [0, -1.2, 9.0], belly: -1.5, tipY: 0.4, maxSink: 6, area: 4, fold: { main: 'aft', nose: 'fixed' }, top: -0.7, wheel: 1.6 },
     stores: { type: 'bomb', n: 14, at: [] }, flares: 0,
-    hp: 280, hitRadius: 13, cruise: 95, foe: 'bf109', escort: 'spitfire', armour: 0.5, engines: 4, cam: { h: 9, d: 46, eye: [0, 1.45, -7.4] },
+    hp: 180, hitRadius: 13, cruise: 95, foe: 'bf109', escort: 'spitfire', armour: BOMBER_ARMOUR, engines: 4, cam: { h: 9, d: 46, eye: [0, 1.45, -7.4] },
   },
   camel: {
     name: 'Camel', full: 'Sopwith Camel', blurb: 'Bright green 1917 biplane. Very slow, turns on a sixpence, two small machine guns. Wheels stay down.',
@@ -1512,7 +1515,7 @@ const PLANES = {
     gun: { name: 'none', rounds: 0, rof: 1, speed: 800, dmg: 0, spread: 0 },
     gear: { main: [4.7, -3.6, 1.5], nose: [0, -3.6, -9.5], belly: -1.7, tipY: -0.5, maxSink: 6, area: 6, fold: { main: 'fwd', nose: 'fwd' }, top: -1.0, wheel: 1.8 },
     stores: { type: 'bomb', n: 14, at: [] }, flares: 40,
-    hp: 320, hitRadius: 15, cruise: 190, foe: 'mig15', escort: 'lightning', armour: 0.4, engines: 4, sideY: [-5, 16], cam: { h: 12, d: 62, eye: [0, 1.7, -10.7] },
+    hp: 200, hitRadius: 15, cruise: 190, foe: 'mig15', escort: 'lightning', armour: BOMBER_ARMOUR, engines: 4, sideY: [-5, 16], cam: { h: 12, d: 62, eye: [0, 1.7, -10.7] },
   },
   catalina: {
     name: 'Catalina', full: 'Consolidated PBY Catalina', blurb: 'White WWII flying boat. Slow and stately, with wheels for the runway and a hull for the sea: put it down gently on the water, anywhere. Four bombs and a couple of gunners.',
@@ -1531,7 +1534,7 @@ const PLANES = {
     // Flying boat: the hull rides on the sea at these points (bow, step, and a float under each wingtip).
     boat: { keel: -1.9, bow: -4.5, step: 0.8, tip: [14.6, -1.2, 0.3] },
     stores: { type: 'bomb', n: 4, at: [] }, flares: 0,
-    hp: 220, hitRadius: 11, cruise: 62, foe: 'bf109', armour: 0.5, engines: 2, sideY: [-3, 9], cam: { h: 8, d: 44, eye: [0, 1.3, -6.3] },
+    hp: 150, hitRadius: 11, cruise: 62, foe: 'bf109', escort: 'spitfire', armour: BOMBER_ARMOUR, engines: 2, sideY: [-3, 9], cam: { h: 8, d: 44, eye: [0, 1.3, -6.3] },
   },
   badger: {
     name: 'Tu-16', full: 'Tupolev Tu-16 "Badger"', blurb: 'Silver Soviet jet bomber of the 1950s with two huge engines in the wing roots. Quicker than it looks; a tail gun covers the rear.',
@@ -1548,7 +1551,7 @@ const PLANES = {
     turret: { range: 800, rof: 8, speed: 800, dmg: 4 },
     gear: { main: [4.9, -3.4, 1.8], nose: [0, -3.4, -11.5], belly: -1.5, tipY: 0.3, maxSink: 6, area: 6, fold: { main: 'aft', nose: 'aft' }, top: -0.7, wheel: 1.6 },
     stores: { type: 'bomb', n: 18, at: [] }, flares: 0,
-    hp: 320, hitRadius: 16, cruise: 190, foe: 'lightning', escort: 'mig15', armour: 0.45, engines: 2, sideY: [-5, 16], cam: { h: 12, d: 68, eye: [0, 1.6, -14.3] },
+    hp: 200, hitRadius: 16, cruise: 190, foe: 'lightning', escort: 'mig15', armour: BOMBER_ARMOUR, engines: 2, sideY: [-5, 16], cam: { h: 12, d: 68, eye: [0, 1.6, -14.3] },
   },
   bear: {
     name: 'Tu-95', full: 'Tupolev Tu-95 "Bear"', blurb: 'The giant silver Soviet bomber with swept wings and eight propellers on four engines. As fast as the jets, slow to turn, and its tail gunner bites.',
@@ -1565,7 +1568,7 @@ const PLANES = {
     turret: { range: 1000, rof: 10, speed: 850, dmg: 5 },
     gear: { main: [6.3, -4.4, 2.5], nose: [0, -4.4, -15], belly: -1.7, tipY: 0.3, maxSink: 6, area: 8, fold: { main: 'aft', nose: 'aft' }, top: -1.0, wheel: 1.8 },
     stores: { type: 'bomb', n: 24, at: [] }, flares: 0,
-    hp: 450, hitRadius: 21, cruise: 180, foe: 'phantom', escort: 'su27', armour: 0.5, engines: 4, sideY: [-5, 18], cam: { h: 15, d: 92, eye: [0, 1.65, -19.6] },
+    hp: 280, hitRadius: 21, cruise: 180, foe: 'phantom', escort: 'su27', armour: BOMBER_ARMOUR, engines: 4, sideY: [-5, 18], cam: { h: 15, d: 92, eye: [0, 1.65, -19.6] },
   },
   b52: {
     name: 'B-52', full: 'B-52 Stratofortress', blurb: 'Eight engines and the biggest bomb load. Ponderous: plan every turn. A tail gun shoots at whatever follows you.',
@@ -1582,7 +1585,7 @@ const PLANES = {
     turret: { range: 1000, rof: 8, speed: 850, dmg: 4 },
     gear: { main: [3.0, -3.4, 4], nose: [0, -3.4, -13], belly: -2.1, tipY: 0.5, maxSink: 6, area: 8, fold: { main: 'fwd', nose: 'fwd' }, top: -1.4, wheel: 1.6 },
     stores: { type: 'bomb', n: 30, at: [] }, flares: 60,
-    hp: 450, hitRadius: 22, cruise: 180, foe: 'mig15', escort: 'phantom', armour: 0.5, engines: 8, sideY: [-5, 18], cam: { h: 16, d: 95, eye: [0, 1.6, -21.2] },
+    hp: 280, hitRadius: 22, cruise: 180, foe: 'mig15', escort: 'phantom', armour: BOMBER_ARMOUR, engines: 8, sideY: [-5, 18], cam: { h: 16, d: 95, eye: [0, 1.6, -21.2] },
   },
   sr71: {
     name: 'SR-71', full: 'SR-71 Blackbird', blurb: 'Black spy plane, by far the fastest thing here. No weapons at all: hold the afterburner and nothing can catch you. Turns like a train.',
@@ -2239,10 +2242,10 @@ function spawnWave() {
     // Each escort keeps one bandit busy. Only the bandits left over get through to the bomber, so the danger grows
     // as the waves do and as escorts are lost (a bandit whose escort goes down turns on the bomber).
     const esc = escortsUp();
-    if (i < esc.length) e.ai.target = esc[i];
+    if (esc.length && i !== esc.length) { e.ai.target = esc[i % esc.length]; e.ai.escOnly = true; }   // only one is ever left over: the rest double up on the escorts
     enemies.push(e);
   }
-  const thru = Math.max(0, n - escortsUp().length);
+  const thru = escortsUp().length ? Math.min(1, Math.max(0, n - escortsUp().length)) : n;
   say(player.spec.escort ? `Wave ${game.wave}: ${n} bandits. ${thru ? thru + ' coming for you' : 'Escorts have them'}` : n === 1 ? `Wave ${game.wave}: one bandit, 12 o'clock` : `Wave ${game.wave}: ${n} bandits`, 3.5);
 }
 
@@ -2956,7 +2959,7 @@ const MISSIONS = [
       m.s = 0; m.sv = V; m.lean = new V3(); m.end = (P0.length - 1) * PATH_DS - 150; m.radar = 8000; m.wi = 0;
       m.bombers = paths.map((path) => {
         const f = spawnFriend(PLANES.b52, path.P[0], _m1.set(0, 0, -V));
-        f.safe = true; f.msl = 0; f.tag = (a) => `BOMBER ${Math.max(0, Math.round(a.hp / a.spec.hp * 100))}%`;
+        f.safe = true; f.msl = 0; f.hp = f.hp0 = 900 / BOMBER_ARMOUR; f.tag = (a) => `BOMBER ${Math.max(0, Math.round(a.hp / a.hp0 * 100))}%`;   // the health this mission was balanced at
         ridePath(f, path, m, 0, false); return f;
       });
       m.wing = m.bombers.map((bm, k) => {
@@ -3135,7 +3138,7 @@ const MISSIONS = [
   },
   {
     id: 'dam', group: 'mission', name: 'Dam run', plane: 'lancaster', start: 'air',
-    brief: 'A dam stands at the head of the river gorge. Radar on the rim sees anything more than 150 m above the river, so go up the gorge underneath it. The wall stands 105 m over the river: stay above that, drop on the dam, then carry on up the valley and out to sea.',
+    brief: 'A dam stands at the head of the river gorge. Radar on the rim sees anything more than 150 m above the river, so go up the gorge underneath it. The wall stands 105 m over the river: stay above that, drop on the dam, then carry on up the valley and out to sea. A Lancaster cannot take much: if fighters find you, get back down and let your gunners work. Once the dam goes, fighters will come whatever you do, and two Spitfires are on their way up the valley to meet you.',
     setup(m) {
       const G = m.G = gorgeLine(), p = player, kd = m.kd = G.findIndex((q) => q.z <= -8600), c = G[kd];
       // The owner wanted about three minutes in a Lancaster, so it starts already in the gorge, DAM_RUN short of the wall.
@@ -3158,7 +3161,7 @@ const MISSIONS = [
         if (m.breached) return;
         m.breached = true; m.bt = 0; m.seg[1].visible = false;
         for (let i = 0; i < 7; i++) explosion(_b.copy(m.dam).addScaledVector(n, (i - 3) * 24).setY(m.dam.y + 20 + i * 9), _a.set(0, 30, 0), 3);
-        say('The dam is breached! Fighters are up. Carry on out to sea', 6);
+        say('The dam is breached! Fighters behind you, Spitfires coming from ahead', 6);
       };
       m.onBomb = (q) => { const [al, ac] = local(q); if (Math.abs(al) < 90 && Math.abs(ac) < 300) m.breach(); };
       m.scramble = (n2) => {
@@ -3179,7 +3182,9 @@ const MISSIONS = [
       // tail gunner. These sit close astern firing for DAM_PASS seconds, drop back out of the gunner's reach, and return.
       for (const e of enemies) if (e.alive && e.hunt && p.alive) {
         const h = e.hunt, c = e.ctrl, d = e.pos.distanceTo(p.pos); h.t += dt; if (h.t > DAM_PASS + DAM_REST) h.t = 0;
-        const run = h.t >= 0 && h.t < DAM_PASS, want = run ? h.back : 820;
+        // A Spitfire on his tail is a bigger worry than the bomber: he breaks off.
+        const busy = friends.some((f) => f.alive && f.ai && f.ai.target === e && f.pos.distanceToSquared(e.pos) < 900 ** 2);
+        const run = h.t >= 0 && h.t < DAM_PASS && !busy, want = run ? h.back : 820;
         if (run && d < 700) { const t = d / e.spec.gun.speed; flyDir(e, _m1.copy(p.vel).sub(e.vel).multiplyScalar(t).add(p.pos).sub(e.pos), 0.8); }
         else formFly(e, p, [h.sd * (run ? 0 : 140), run ? 8 : 50, want]);
         const off = Math.acos(clamp(e.fwd(_m2).dot(_m1.copy(p.pos).sub(e.pos).normalize()), -1, 1));
@@ -3196,7 +3201,16 @@ const MISSIONS = [
       if (m.breached) {
         m.bt += dt; m.lake.position.y = Math.max(m.dam.y + 4, m.crest - 12 - m.bt * 5);
         if (m.bt < 25 && Math.random() < dt * 30) puff(_m1.copy(m.dam).addScaledVector(m.dn, (Math.random() - 0.5) * 140).addScaledVector(m.dt, 20 + Math.random() * 60).setY(m.dam.y + Math.random() * 50), _m2.copy(m.dt).multiplyScalar(25).setY(6), 5, 16, 5, 0.86, 0.92, 0.96, 0.7);
-        if (!m.last) { m.last = true; m.scramble(2); }
+        if (!m.last) {
+          m.last = true; m.scramble(2);
+          // Out of the gorge the bomber is in the open, so two Spitfires come up the valley to draw the fighters off.
+          const fw = p.fwd(new V3()).setY(0).normalize();
+          for (const sd of [-1, 1]) {
+            const pos = p.pos.clone().addScaledVector(fw, 4500); pos.x += fw.z * sd * 120; pos.z -= fw.x * sd * 120; pos.y = Math.max(p.pos.y + 200, groundAt(pos.x, pos.z) + 250);
+            const f = spawnFriend(PLANES.spitfire, pos, fw.clone().multiplyScalar(-140));
+            f.slot = [sd * 80, 30, 60]; f.escort = true; f.ghost = true; f.ai = newAI(0.9); f.ai.nerve = 0.75; f.ai.pickT = 0; f.auto = escortFly;
+          }
+        }
         m.warn = null; m.nav = m.home; m.navLabel = 'SEA'; m.objective = `Dam breached: get out to sea · ${(Math.max(0, hdist(p.pos, m.home) - 1500) / 1000).toFixed(1)} km`;
         if (hdist(p.pos, m.home) < 1500) missionEnd(m, true, m.scr ? `Away, after radar caught you ${m.scr === 1 ? 'once' : m.scr + ' times'}.` : 'Away, and radar never saw you.');
         return;
@@ -3297,7 +3311,7 @@ function parseRoute(text) {
 // ground near where the last point was, because the terrain's warp moves it off the formula that cut it.
 let gorgeCache = null;
 const BEAR_HP = 420, BEAR_GUN = 0.06;   // the ship mission's last bomber: its health, and its tail gun's damage against the player as a share of the gun's own
-const DAM_RUN = 11000, DAM_GUN = 0.3, DAM_HP = 2, DAM_PASS = 7, DAM_REST = 5;
+const DAM_RUN = 11000, DAM_GUN = 0.16, DAM_HP = 2, DAM_PASS = 7, DAM_REST = 5;
 function gorgeLine() {
   if (gorgeCache) return gorgeCache;
   const P = []; let last = 1250, span = 800;
@@ -3447,6 +3461,8 @@ function formFly(ac, lead, off) {
   cruiseFly(ac, dir, lead.speed + clamp(along * 0.15, -30, 40), 120, 0.8);
 }
 function aiUpdate(e, dt) {
+  // A bandit sent against the escorts moves on to another escort when his goes down, and only to the bomber when none are left.
+  if (e.ai.escOnly && !(e.ai.target && e.ai.target.alive)) { const up = escortsUp(); e.ai.target = up.length ? up[Math.floor(Math.random() * up.length)] : null; }
   const c = e.ctrl, ai = e.ai, p = ai.target && ai.target.alive ? ai.target : player, talk = e.friendly ? () => {} : chatter;
   if (e.spec.sweep) e.sweepWant = e.speed > 205 ? 1 : e.speed < 170 ? 0 : e.sweepWant;   // wings back when fast, out when slow
   if (ai.drone) return;   // test hook: leave the controls alone
@@ -3506,7 +3522,9 @@ function aiUpdate(e, dt) {
   if (p.spec.engines && ai.state === 'attack') {
     ai.passT = dist < 800 ? (ai.passT || 0) + dt : ai.passT || 0;
     // `press` (the dam run's fighters) holds the pass twice as long and comes back almost at once.
-    if (ai.passT > (ai.press ? 10 : 5) || dist < (ai.press ? 130 : 220)) { ai.passT = 0; ai.state = 'extend'; ai.stateT = ai.press ? 2.5 + Math.random() * 1.5 : 8 + Math.random() * 6; }
+    // Against the player's bomber a pass is one short burst (`BOMBER_BURST`), then away: with bombers no longer tanks, a
+    // bandit left to fire for the whole pass shot one down from full health in two seconds.
+    if (ai.passT > (ai.press ? 10 : 5) || dist < (ai.press ? 130 : 220) || (p.isPlayer && (ai.shotT || 0) > BOMBER_BURST)) { ai.passT = 0; ai.shotT = 0; ai.state = 'extend'; ai.stateT = ai.press ? 2.5 + Math.random() * 1.5 : 8 + Math.random() * 6; }
   }
   const low = ai.state === 'valley' || ai.state === 'flee';
 
@@ -3598,6 +3616,7 @@ function aiUpdate(e, dt) {
   ai.burst -= dt;
   if (attacking && dist < range && off < cone && ai.burst <= 0) ai.burst = panic || big ? 1.2 : 0.6;
   c.fire = attacking && ai.burst > 0 && dist < range * 1.15;
+  if (big && c.fire) ai.shotT = (ai.shotT || 0) + dt;
   // A pilot told to keep his speed down (a night patrol, which a bomber flat out can leave behind).
   if (ai.vmax && e.speed > ai.vmax - 10) { c.throttle = clamp(0.6 + (ai.vmax - e.speed) * 0.06, 0.05, c.throttle); c.brake = e.speed > ai.vmax + 15 ? 1 : 0; }
 }
