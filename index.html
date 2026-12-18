@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec o · bandits stay and fight</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec p · flare feedback</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -3732,7 +3732,11 @@ function dropFlare(ac) {
     if (m.p.distanceToSquared(ac.pos) < 350 * 350) pr *= 0.3;
     // From dead astern the seeker is looking straight up the jet pipe, so flares alone rarely work: turn first.
     if (_a.copy(ac.pos).sub(m.p).normalize().dot(ac.fwd(_b)) > 0.8) pr *= 0.35;
-    if (Math.random() < pr) { m.tgt = f; m.fooled = true; if (ac.isPlayer) say('Missile decoyed by a flare', 3); }
+    if (Math.random() < pr) {
+      m.tgt = f; m.fooled = true;
+      // Shown, not told: the flare that worked flares up, and the HUD's missile arrow turns green for a moment.
+      if (ac.isPlayer) { game.decoy = { m, at: game.time }; puff(f.pos, _pv.set(0, 0, 0), 0.5, 14, 10, 1, 0.95, 0.7, 1); sound.burst(3400, 0.25, 0.3); }
+    }
   }
 }
 // Free-fall bombs, a ground target to drop them on in arcade, and a tail gun that looks after itself.
@@ -3867,6 +3871,7 @@ function updateStores(dt, all) {
       if (!t && m.age > 0.5 && !m.fooled) for (const ac of all) if (ac !== m.owner && !ac.gone) { _b.copy(ac.pos).sub(m.p); const d = _b.length(); if (d < 3000 && _b.dot(dir) / d > 0.97) { t = m.tgt = ac; break; } }
       if (t) {
         const r = _b.copy(t.pos).sub(m.p), d = r.length(); r.multiplyScalar(1 / d);
+        if (t.flare && d < 25) { dead = true; explosion(m.p, t.vel, 0.6); sound.burst(200, 0.8, 0.5, 'lowpass'); }   // a fooled missile goes off on its flare, where the pilot can see it
         if (r.dot(dir) < 0.5) m.tgt = null;   // target has slipped out of the side of the seeker's view
         else if (m.age > 0.35) {
           // Proportional navigation: turn at a multiple of the rate the sight line is swinging, which flies a collision course.
@@ -4230,11 +4235,17 @@ function drawHUD() {
     // Missile warning with an arrow toward the missile.
     if (p.inbound && p.alive) {
       if (Math.floor(game.time * 6) % 2) text(p.flares > 0 ? 'MISSILE  -  FLARES (X) AND BREAK' : 'MISSILE  -  BREAK', cx, cy + 124, 20, 'center', '#ff4030');
-      _b.copy(p.inbound.p).applyMatrix4(camera.matrixWorldInverse);
+    }
+    // An arrow toward each missile that matters: red for the one coming, green for a second and a half for one a flare has just pulled off.
+    const mslArrow = (pos, col) => {
+      _b.copy(pos).applyMatrix4(camera.matrixWorldInverse);
       const ang = Math.atan2(-_b.y, _b.x), R = Math.min(W, HH) * 0.3;
       hud.save(); hud.translate(cx + Math.cos(ang) * R, cy + Math.sin(ang) * R); hud.rotate(ang);
-      hud.fillStyle = '#ff4030'; hud.beginPath(); hud.moveTo(18, 0); hud.lineTo(-10, -11); hud.lineTo(-4, 0); hud.lineTo(-10, 11); hud.closePath(); hud.fill(); hud.restore();
-    }
+      hud.fillStyle = col; hud.beginPath(); hud.moveTo(18, 0); hud.lineTo(-10, -11); hud.lineTo(-4, 0); hud.lineTo(-10, 11); hud.closePath(); hud.fill(); hud.restore();
+    };
+    if (p.inbound && p.alive) mslArrow(p.inbound.p, '#ff4030');
+    const dq = game.decoy, dqT = dq ? game.time - dq.at : -1;
+    if (dq && dqT >= 0 && dqT < 1.5 && p.alive) { hud.globalAlpha = 1 - dqT / 1.5; mslArrow(dq.m.p, '#5cff7a'); hud.globalAlpha = 1; }
 
     // Tapes and readouts.
     const agl = p.pos.y - groundAt(p.pos.x, p.pos.z);
