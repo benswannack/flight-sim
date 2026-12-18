@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec e · Tu-16 and Tu-95</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec f · Catalina flying boat</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -444,6 +444,7 @@ const SKINS = {
   fokker: { a: 0xb01e1e, b: 0xc42a26, under: 0xb82220, scale: 0.2, water: -3 },
   harrier: { a: 0x56625c, b: 0x3f5a45, under: 0x8f9aa0, scale: 0.16, hard: true, water: -0.35 },
   vulcan: { a: 0x4f5d4a, b: 0x6a7378, under: 0xc9cdd0, scale: 0.06, hard: true, water: -0.9 },
+  catalina: { a: 0xeceeec, b: 0xf6f7f5, under: 0xe6e8e6, scale: 0.08, water: -3 },   // white all over
   badger: { a: 0xb2b8be, b: 0xc2c8ce, under: 0xb8bec4, scale: 0.06, water: -3 },   // bare metal
   bear: { a: 0xb6bcc2, b: 0xc8ced4, under: 0xbcc2c8, scale: 0.05, water: -3 },
   b52: { a: 0x6f777c, b: 0x7d858a, under: 0x8b9398, scale: 0.05, water: -1.2 },
@@ -523,6 +524,7 @@ function planeSkin(spec, enemy) {
     fokker: { wing: [2.6, -0.85, 0.42], under: [2.1, -0.45, 0.4], fus: [1.25, 0.02, 0.3], fin: [2.85, 3.5, -0.1, 0.95] },
     harrier: { wing: [2.5, 1.5, 0.32], under: [2.5, 1.5, 0.32], fus: [-3.6, -0.1, 0.26], fin: [5.3, 5.9, 2.0, 2.35] },
     vulcan: { wing: [11.5, 3.5, 1.3], under: [11.5, 3.5, 1.3], fus: [-8.5, 0, 0.7], fin: [10.6, 12.2, 5.6, 6.6] },
+    catalina: { wing: [10, -0.5, 1.0], under: [10, -0.5, 1.0], fus: [-6.6, -0.35, 0.7], fin: [7.9, 8.8, 3.9, 4.3] },
     badger: { wing: [11.5, 4.0, 1.1], under: [11.5, 4.0, 1.1], fus: [14.9, 3.8, 0.8], fin: [15.8, 17.0, 6.3, 6.8] },
     bear: { wing: [19, 6.1, 1.3], under: [19, 6.1, 1.3], fus: [18.9, 4.4, 0.95], fin: [20.1, 21.4, 7.3, 7.8] },
     b52: { wing: [19, 5.2, 1.0], under: [19, 5.2, 1.0], fus: [-15, 0, 0.75], fin: [18.5, 20.5, 6.5, 7.3] },
@@ -534,6 +536,10 @@ function planeSkin(spec, enemy) {
     else if (spec.id === 'hawk') disc(g, cx, cy, r, [[1, WHITE], [0.9, BLUE], [0.6, WHITE], [0.3, RED]]);
     else if (spec.id === 'lightning') disc(g, cx, cy, r, [[1, BLUE], [0.66, WHITE], [0.34, RED]]);
     else if (spec.id === 'mig15' || spec.id === 'su27' || spec.id === 'badger' || spec.id === 'bear') { g.fillStyle = css(RED); g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, rr = (i % 2 ? 0.4 : 1) * r * s; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.fill(); }
+    else if (spec.id === 'catalina') {   // white star on a blue disc, a white bar each side
+      rect(g, cx - r * 2.15 * s, cy - r * 0.34 * s, r * 4.3, r * 0.68, 0x1f3466); rect(g, cx - r * 2.05 * s, cy - r * 0.25 * s, r * 4.1, r * 0.5, 0xf2f2ee); disc(g, cx, cy, r, [[1, 0x1f3466]]);
+      g.fillStyle = css(0xf2f2ee); g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, rr = (i % 2 ? 0.38 : 0.95) * r * s; g.lineTo(cx + Math.cos(a) * rr, cy + (kind === 'side' ? -1 : 1) * Math.sin(a) * rr); } g.fill();
+    }
     else if (spec.id === 'lancaster') { if (kind !== 'under') disc(g, cx, cy, r, kind === 'top' ? [[1, BLUE], [0.42, RED]] : [[1, YEL], [0.84, BLUE], [0.52, WHITE], [0.3, RED]]); }   // none on the black underside
     else if (spec.id === 'typhoon') disc(g, cx, cy, r, [[1, 0x6d83ad], [0.45, 0xc58c92]]);   // washed-out blue and pink
     else if (spec.id === 'bf109') { for (const [k, col] of [[1, WHITE], [0.72, 0x111111]]) { rect(g, cx - r * s, cy - r * 0.36 * k * s, 2 * r, 0.72 * r * k, col); rect(g, cx - r * 0.36 * k * s, cy - r * s, 0.72 * r * k, 2 * r, col); } }   // black cross edged in white
@@ -582,6 +588,11 @@ function planeSkin(spec, enemy) {
     rect(side, X(f0), Y(-0.1), fw, 1.65, BY);
     label('8', 1.9, 0.12, 0.55, 0x15171a);
     streak(side, X(-1.9), Y(-0.02), X(-0.2), Y(0.02), 0.16, 0.3);   // exhaust stain
+  } else if (spec.id === 'catalina') {
+    label('101', 8.3, 3.3, 0.42, 0x1c2430);
+    rect(side, X(-8.6), Y(0.75), 1.3, 0.3, 0x0c0f14, 0.7);   // anti-glare panel ahead of the windscreen
+    rect(side, X(-3.2), Y(-0.9), 0.7, 0.45, 0x1b2a36); rect(side, X(-2.2), Y(-0.9), 1.0, 0.45, 0x1b2a36);   // cabin windows
+    for (const sx of [-1, 1]) streak(top, X(sx * 2.9), (-1.5 + L / 2) * s, X(sx * 2.9), (2 + L / 2) * s, 0.9, 0.45);   // exhaust stains over the wing
   } else if (spec.id === 'badger') {
     label('88', -11.6, -0.1, 1.0, RED);
     rect(side, X(-16.6), Y(0.75), 1.6, 0.4, 0x0c0f14, 0.75);   // anti-glare panel ahead of the windscreen
@@ -991,6 +1002,38 @@ function makeModel(spec, enemy) {
         grp.add(g); nozzles.push(g);
       }
     }
+  } else if (spec.id === 'catalina') {
+    const wt = [0.7, 0.2], tt = [0.2, 0.1], wy = 2.5, te = (x) => 2.0 - Math.max(0, x - 5.5) * 0.113;
+    // A deep boat hull, and the whole wing held clear of the spray on a pylon and four struts, with both engines on its leading edge.
+    body([[-9.7, 0.2, 0.3, 0.1], [-8.8, 0.9, 1.0, -0.2, 2.5], [-6.5, 1.45, 1.45, -0.4, 3], [-2, 1.55, 1.5, -0.4, 3.5], [1.5, 1.5, 1.45, -0.4, 3.5], [4.5, 1.1, 1.0, 0.0, 3], [7.5, 0.5, 0.7, 0.8, 2.5], [9.7, 0.15, 0.5, 1.6]], 0, 14);
+    canopy([[-7.6, 0.5, 0.02, 0.8], [-7.0, 0.95, 0.55, 0.88, 4], [-5.6, 0.95, 0.6, 0.95, 4], [-5.0, 0.6, 0.1, 1.0, 3]], [-7.0, -6.3, -5.6]);
+    for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.75, 10, 8).scale(0.7, 1, 1.3), glass, sx * 1.15, 0.45, 3.7);   // waist blisters
+    body([[-1.9, 0.12, 0.8, 1.75], [-1.0, 0.42, 0.8, 1.75, 2], [0.6, 0.42, 0.8, 1.75, 2], [1.7, 0.1, 0.8, 1.75]], 0, 8);   // pylon
+    pair([[0, -2.4], [5.5, -2.4], [15.2, -1.3], [15.2, te(15.2) - 0.7], [9.5, te(9.5) - 0.7], [9.5, te(9.5)], [5.5, 2.0], [0, 2.0]], wy, wt);
+    hinge([[9.53, te(9.53) - 0.7], [15.17, te(15.17) - 0.7], [15.17, te(15.17)], [9.53, te(9.53)]], wy, wt, { roll: 0.3 });
+    pair([[0, 6.9], [4.6, 7.6], [4.8, 8.0], [4.8, 8.6], [0, 8.6]], 2.9, tt);
+    hinge([[0.15, 8.6], [4.8, 8.6], [4.6, 9.4], [0.15, 9.7]], 2.9, tt, { elev: 0.4 });
+    fin([[5.8, 1.2], [7.6, 4.4], [8.4, 4.8], [8.9, 4.8], [8.9, 1.5]], 0, 0.18);
+    rudder([[8.9, 1.2], [8.9, 4.8], [9.5, 4.7], [10.1, 4.0], [10.2, 2.6], [9.8, 1.2]], 0, 0.14);
+    const props = [], floats = [];
+    const strut = (a, b, r = 0.07) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), m = add(new THREE.CylinderGeometry(r, r, A.distanceTo(B), 6), metal, (A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.sub(A).normalize()); };
+    for (const sx of [-1, 1]) {
+      for (const z of [-1.3, 0.9]) strut([sx * 1.5, 0.2, z], [sx * 4.6, wy - 0.2, z]);
+      body([[-4.5, 0.66, 0.66, wy + 0.05, 2], [-3.3, 0.72, 0.72, wy + 0.05, 2], [-1.6, 0.6, 0.62, wy + 0.1, 2], [1.0, 0.15, 0.15, wy + 0.15]], sx * 2.9, 10);
+      add(tube(0.7, 0.62, 0.5, 14), metal, sx * 2.9, wy + 0.05, -4.55);
+      add(new THREE.CircleGeometry(0.56, 14), hole, sx * 2.9, wy + 0.05, -4.82).rotation.y = Math.PI;
+      add(cone(0.2, 0.6), metal, sx * 2.9, wy + 0.05, -5.1);
+      const pg = new THREE.Group(); pg.position.set(sx * 2.9, wy + 0.05, -4.95);
+      for (let i = 0; i < 3; i++) { const a = (i * Math.PI * 2) / 3, b = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.7, 0.04), dark); b.position.set(Math.sin(a) * 0.9, Math.cos(a) * 0.9, 0); b.rotation.z = -a; pg.add(b); }
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(1.78, 24), new THREE.MeshBasicMaterial({ color: 0x9aa4ad, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
+      pg.add(disc); grp.add(pg); props.push({ prop: pg, disc });
+      // The tip float folds up to become the wingtip, and swings down on its struts over water.
+      const fg = new THREE.Group(); fg.position.set(sx * 13.3, wy - 0.05, -0.2);
+      const pod = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8).scale(0.42, 0.3, 1.5), skin.paint); pod.position.set(sx * 2.35, 0, 0); fg.add(pod);
+      for (const z of [-0.5, 0.5]) { const st = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.06, 0.12), metal); st.position.set(sx * 1.15, -0.08, z); fg.add(st); }
+      grp.add(fg); floats.push({ g: fg, side: sx });
+    }
+    grp.userData.props = props; grp.userData.floats = floats;
   } else if (spec.id === 'badger') {
     const wt = [1.0, 0.15], tt = [0.35, 0.12], wy = 0, le = (x) => -4.5 + (x - 1.2) * 0.654, te = (x) => 3.6 + Math.max(0, x - 6) * 0.42;
     // A long tube with a glazed nose, swept wings, and its two big engines buried against the body in the wing roots.
@@ -1471,6 +1514,25 @@ const PLANES = {
     stores: { type: 'bomb', n: 14, at: [] }, flares: 40,
     hp: 320, hitRadius: 15, cruise: 190, foe: 'mig15', escort: 'lightning', armour: 0.4, engines: 4, sideY: [-5, 16], cam: { h: 12, d: 62, eye: [0, 1.7, -10.7] },
   },
+  catalina: {
+    name: 'Catalina', full: 'Consolidated PBY Catalina', blurb: 'White WWII flying boat. Slow and stately, with wheels for the runway and a hull for the sea: put it down gently on the water, anywhere. Four bombs and a couple of gunners.',
+    colors: [0xdcdfdd, 0xe6e8e6],
+    // Inertias estimated from mass and size. More power than the real one, like the other slow types.
+    mass: 13000, I: [210000, 540000, 350000], span: 31.7, length: 19.5,
+    wing: { S: 130, AR: 7.7, e: 0.85, stall: 0.3, inc: 0.05, z: 0.5 }, dihedral: 0.03,
+    tail: { S: 15, cla: 3.2, arm: 8.5 }, fin: { S: 10, cla: 2.6, arm: 8.5, h: 2.5 },
+    thrust: { power: 2400000, eta: 0.8, static: 50000, spool: 0.6 },
+    topSpeed: { mil: 95 },
+    limits: { g: 3.2, pitchRate: 0.36, rollRate: 0.8, rollVref: 60 },
+    sideArea: 8, vertArea: 8, brakeArea: 4,
+    gun: { name: 'none', rounds: 0, rof: 1, speed: 800, dmg: 0, spread: 0 },
+    turret: { range: 500, rof: 8, speed: 750, dmg: 3 },
+    gear: { main: [1.9, -2.9, 0.3], nose: [0, -2.9, -6.8], belly: -1.9, tipY: 1.9, maxSink: 6, area: 3, fold: { main: 'fwd', nose: 'fwd' }, top: -1.0, wheel: 1.3 },
+    // Flying boat: the hull rides on the sea at these points (bow, step, and a float under each wingtip).
+    boat: { keel: -1.9, bow: -4.5, step: 0.8, tip: [14.6, -1.2, 0.3] },
+    stores: { type: 'bomb', n: 4, at: [] }, flares: 0,
+    hp: 220, hitRadius: 11, cruise: 62, foe: 'bf109', armour: 0.5, engines: 2, sideY: [-3, 9], cam: { h: 8, d: 44, eye: [0, 1.3, -6.3] },
+  },
   badger: {
     name: 'Tu-16', full: 'Tupolev Tu-16 "Badger"', blurb: 'Silver Soviet jet bomber of the 1950s with two huge engines in the wing roots. Quicker than it looks; a tail gun covers the rear.',
     colors: [0xb2b8be, 0xc2c8ce],
@@ -1622,6 +1684,12 @@ function deriveGear(sp) {
   sp.sitPitch = Math.atan2(gr.nose[1] - gr.main[1], zn - zm);   // nose-up angle at rest; zero for a nose wheel
   // Points that mean a crash if they touch the ground. The tail is left out so over-rotating is forgiven.
   sp.hull = [new V3(0, -0.4, -sp.length / 2), new V3(0, gr.belly, 0), new V3(-sp.span / 2, gr.tipY, 0.8), new V3(sp.span / 2, gr.tipY, 0.8)];
+  if (sp.boat) {
+    // On water the hull is carried the same way as on wheels, on softer springs: half a metre of draught at rest.
+    const b = sp.boat, bowShare = b.step / (b.step - b.bow);
+    const fl = (r, share) => { const k = (share * sp.mass * GRAV) / 0.5; return { r, k, c: 1.6 * Math.sqrt(k * share * sp.mass), steer: 0 }; };
+    sp.floats = [fl(new V3(0, b.keel, b.bow), bowShare), fl(new V3(0, b.keel, b.step), 1 - bowShare), fl(new V3(-b.tip[0], b.tip[1], b.tip[2]), 0.06), fl(new V3(b.tip[0], b.tip[1], b.tip[2]), 0.06)];
+  }
 }
 for (const id in PLANES) { derive(id, PLANES[id]); deriveGear(PLANES[id]); }
 
@@ -1668,15 +1736,15 @@ class Aircraft {
     this.alpha = 0; this.g = 1; this.gSm = 1; this.speed = 0; this.mach = 0; this.smokeT = 0;
     this.stick.pitch = this.stick.roll = this.stick.yaw = 0;
     this.sweep = 0; this.sweepWant = 0;   // swing wings: 0 spread, 1 fully back
-    this.gearDown = false; this.gear = 0; this.onGround = false; this.gearFail = false; this.contact = [false, false, false];
+    this.gearDown = false; this.gear = 0; this.onGround = false; this.gearFail = false; this.contact = [false, false, false]; this.wet = [false, false, false, false]; this.afloat = false; this.land = 0; this.wetCfg = 0;
     this.mesh.visible = true;
   }
   fwd(out) { return out.set(0, 0, -1).applyQuaternion(this.quat); }
   up(out) { return out.set(0, 1, 0).applyQuaternion(this.quat); }
 
   // Adds wheel forces to _F/_T (body frame). Ground is treated as level under each wheel.
-  gearForces() {
-    const sp = this.spec, w = this.angVel;
+  gearForces(water) {
+    const sp = this.spec, w = this.angVel, pts = water ? sp.floats : sp.wheels, con = water ? this.wet : this.contact;
     this.fwd(_gh); _gh.y = 0;
     if (_gh.lengthSq() < 1e-6) return;
     _gh.normalize();
@@ -1687,27 +1755,30 @@ class Aircraft {
     // The main-wheel brakes are balanced left against right to hold the heading (or follow the rudder), the way a
     // pilot works the toe brakes. Without it a tail-wheel type, braking ahead of its centre of gravity, swaps ends.
     const yawErr = w.y + this.stick.yaw * 0.3;
-    for (let i = 0; i < 3; i++) {
-      const wh = sp.wheels[i], bias = clamp(1 + Math.sign(wh.r.x) * BRAKE_BAL * yawErr, 0, 1.2);
+    for (let i = 0; i < pts.length; i++) {
+      const wh = pts[i], bias = clamp(1 + Math.sign(wh.r.x) * BRAKE_BAL * yawErr, 0, 1.2);
       _wp.copy(wh.r).applyQuaternion(this.quat).add(this.pos);
       const gh = groundAt(_wp.x, _wp.z), pen = gh - _wp.y;
-      if (pen <= 0) { this.contact[i] = false; continue; }
+      // A flying boat's wheels do nothing in the sea and its hull points do nothing on land.
+      if (pen <= 0 || (sp.boat && (gh <= 0.5) !== !!water)) { con[i] = false; continue; }
       _wv.crossVectors(w, wh.r).applyQuaternion(this.quat).add(this.vel);
       // Water, or a touchdown harder than the gear can take, collapses it.
-      if (gh <= 0.5 || (!this.contact[i] && _wv.y < -sp.gear.maxSink)) this.gearFail = true;
-      if (!this.contact[i]) this.thump = Math.max(this.thump, -_wv.y);
-      this.contact[i] = true; this.onGround = true;
+      if ((gh <= 0.5 && !water) || (!con[i] && _wv.y < -sp.gear.maxSink)) this.gearFail = true;
+      if (!con[i]) this.thump = Math.max(this.thump, -_wv.y);
+      con[i] = true; this.onGround = true; if (water) this.afloat = true;
       // Spring stiffens as it compresses (a bump stop), so hard braking cannot drive the nose into the ground.
       const Nf = Math.max(0, wh.k * pen * (1 + (pen / 0.3) ** 2) - wh.c * _wv.y);
       let hx = _gh.x, hz = _gh.z;
       if (wh.steer) { const cs = Math.cos(steer * wh.steer), sn = Math.sin(steer * wh.steer); hx = _gh.x * cs - _gh.z * sn; hz = _gh.z * cs + _gh.x * sn; }
       const vLong = _wv.x * hx + _wv.z * hz, vSide = -_wv.x * hz + _wv.z * hx;
-      const fLong = -clamp(vLong / 0.5, -1, 1) * ((paved ? 0.02 : 0.09) + (wh.steer ? brake * 0.4 : brake * 0.9 * bias)) * Nf;
-      const fSide = -clamp(vSide, -1, 1) * 0.8 * Nf;
+      // Water drags harder than wheels roll and grips less sideways; "brakes" there are just more drag.
+      const fLong = -clamp(vLong / 0.5, -1, 1) * (water ? 0.1 + brake * 0.25 : (paved ? 0.02 : 0.09) + (wh.steer ? brake * 0.4 : brake * 0.9 * bias)) * Nf;
+      const fSide = -clamp(vSide, -1, 1) * (water ? 0.35 : 0.8) * Nf;
       _wf.set(hx * fLong - hz * fSide, Nf, hz * fLong + hx * fSide).applyQuaternion(_qi);
       // Grip acts on a shortened lever arm: full height makes braking pitch the nose down far harder than a real jet.
       _F.add(_wf); _T.add(_t.crossVectors(_wp.copy(wh.r).setY(wh.r.y * 0.35), _wf));
     }
+    if (water && this.afloat) _T.y -= this.stick.yaw * sp.I[1] * 0.35;   // steering on the water: rudder in the propeller wash
   }
 
   // Nozzles turned down (Harrier). The engine carries the weight, and because wings and tail do nothing at walking
@@ -1739,6 +1810,10 @@ class Aircraft {
     this.thr = approach(this.thr, !this.alive ? 0 : burn ? sp.maxThrottle : c.throttle, (burn || this.thr > 1 ? 0.9 : sp.thrust.spool) * dt);
     if (sp.gear.fixed) this.gearDown = this.onGround || (c.throttle < 0.5 && this.pos.y + sp.gear.main[1] - groundAt(this.pos.x, this.pos.z) < 40);
     this.gear = approach(this.gear, this.gearDown ? 1 : 0, dt / 2.5);
+    // `land` is what the landing aids (flap lift, ground cushion, flare rules) follow. It is the gear, except that a flying
+    // boat coming down onto the sea throttled back gets them with its wheels up.
+    this.wetCfg = sp.boat ? approach(this.wetCfg || 0, this.afloat || (c.throttle < 0.5 && this.pos.y < 45 && groundAt(this.pos.x, this.pos.z) <= 0.5) ? 1 : 0, dt / 1.5) : 0;
+    this.land = Math.max(this.gear, this.wetCfg);
     const sw = this.spec.sweep, md = sw || sp.vtol;
     // Harrier nozzles asked aft while too slow to fly on the wing only go part of the way, then follow the speed up:
     // turned straight aft from a hover it fell 560 m before it flew.
@@ -1775,7 +1850,7 @@ class Aircraft {
     // Soft limits: angle of attack sits just short of the stall, load factor at the airframe limit.
     qCmd -= Math.max(0, this.alpha - sp.alphaLim) * AOA_GAIN + Math.max(0, gNow - lim.g) * 0.25;
     qCmd = clamp(qCmd + Math.max(0, -0.14 - this.alpha) * 8, -1.2, 1.2);
-    if (this.gear > 0.99 && !this.onGround && this.pos.y + sp.gear.main[1] - groundAt(this.pos.x, this.pos.z) < 40) {
+    if (this.land > 0.99 && !this.onGround && this.pos.y + sp.gear.main[1] - groundAt(this.pos.x, this.pos.z) < 40) {
       // Low with the gear down: cap the nose-up attitude, so an over-eager flare cannot balloon into a stall.
       this.fwd(_ax); qCmd -= Math.max(0, Math.asin(clamp(_ax.y, -1, 1)) - 0.17 - Math.max(0, sp.sitPitch) * 0.3) * 6;
       // With the power back the flare may level the aircraft off but not climb it away, which is what ends in a stall.
@@ -1810,7 +1885,7 @@ class Aircraft {
       _vb.x -= amp * (Math.sin(t * 1.7 + 2.2) * 0.5 + Math.sin(t * 4.1 + 0.9) * 0.4);
       gustRoll = amp * 0.06 * (Math.sin(t * 1.3 + 4.0) + Math.sin(t * 3.7 + 2.9) * 0.7 + Math.sin(t * 8.3) * 0.4);
     }
-    gripNow = GRIP * TUNE.grip * (sp.grip || 1) * (1 - this.gear); liftNow = sw ? 1 + (sw.lift - 1) * this.sweep : 1;   // none with the gear down: in the flare it only made the aircraft float
+    gripNow = GRIP * TUNE.grip * (sp.grip || 1) * (1 - this.land); liftNow = sw ? 1 + (sw.lift - 1) * this.sweep : 1;   // none with the gear down: in the flare it only made the aircraft float
     _F.set(0, 0, 0); _T.set(0, 0, 0);
     for (const sf of sp.surfaces) {
       _vl.crossVectors(w, sf.r).add(_vb);
@@ -1821,9 +1896,9 @@ class Aircraft {
       let a = Math.atan2(-vn, vf) + sf.inc + (sf.ail ? sf.ail * ail : 0) + (sf.elev ? elev : 0) + (sf.rud ? rud : 0);
       if (a > Math.PI) a -= 2 * Math.PI; else if (a < -Math.PI) a += 2 * Math.PI;
       coeffs(a, sf);
-      if (sf.ail && this.gear > 0) {   // flaps; braking on the ground dumps their lift so the weight sits on the wheels
+      if (sf.ail && this.land > 0) {   // flaps; braking on the ground dumps their lift so the weight sits on the wheels
         const dump = this.onGround ? c.brake : 0;
-        oCl += 0.4 * this.gear * (1 - dump) * smoothstep(sf.stall + STALL_WIDTH, sf.stall, Math.abs(a)) - 0.25 * dump; oCd += 0.03 * this.gear + 0.06 * dump;
+        oCl += 0.4 * this.land * (1 - dump) * smoothstep(sf.stall + STALL_WIDTH, sf.stall, Math.abs(a)) - 0.25 * dump; oCd += 0.03 * this.land + 0.06 * dump;
       }
       if (sf.rud) oCl /= 1 + 0.35 * TUNE.skid;   // a less effective fin lets the nose wander and the aircraft slide
       const qS = 0.5 * rho * sp2 * sf.S, L = qS * oCl, D = qS * oCd, cf = vf / spd, cn = vn / spd;
@@ -1851,12 +1926,13 @@ class Aircraft {
     _F.z -= k * _vb.z * (sp.bodyCdA * (1 + sp.waveK * smoothstep(0.9, 1.1, mach) + idle + (sw ? (sw.drag - 1) * (1 - this.sweep) : 0) + (sp.vtol && this.sweepWant ? sp.vtol.drag * this.sweep : 0)) + sp.wing.S * 0.7 * aX * aX + scrub + sp.brakeArea * c.brake + sp.gear.area * 1.6 * this.gear + (this.alive ? 0 : 1));
     // Ground cushion: with the gear down, the last few metres of a descent are slowed, a much stronger version
     // of real ground effect. A steady approach then touches down inside the gear's limit without a perfect flare.
-    if (this.gear > 0.99 && this.alive && this.vel.y < -1.5) {
+    if (this.land > 0.99 && this.alive && this.vel.y < -1.5) {
       const hgt = this.pos.y + sp.gear.main[1] - groundAt(this.pos.x, this.pos.z);
       if (hgt < 14) _F.add(_f.set(0, sp.mass * 2.2 * (-this.vel.y - 1.5) * (1 - Math.max(hgt, 0) / 14) ** 2, 0).applyQuaternion(_qi));
     }
-    this.onGround = false;
+    this.onGround = false; this.afloat = false;
     if ((this.gear > 0.99 || sp.gear.fixed) && this.alive) this.gearForces();
+    if (sp.boat && this.alive) this.gearForces(true);
     this.g = _F.y / (sp.mass * GRAV);
     if (this.alive) {
       const dry = (0.05 + 0.95 * Math.min(this.thr, 1)) * sp.thrustAt(V, mach, false);
@@ -2084,7 +2160,8 @@ function resetGame(startMode = game.startMode) {
   } else if (startMode === 'carrier') {
     player.pos.set(CARRIER.x, CARRIER.h - player.spec.gear.main[1] - 0.2, CARRIER.z + CARRIER.len / 2 - 28); player.vel.set(0, 0, 0);
     player.ctrl.throttle = 0; player.thr = 0; player.gearDown = true; player.gear = 1;
-    say(player.spec.vtol ? `${keyOf('KeyV')}: nozzles down, then ${keyOf('ShiftLeft')} for power and lift straight off` : `${Math.round(CARRIER.len - 30)} m of deck and then the sea.  ${keyOf('ShiftLeft')}: power`, 10);
+    if (player.spec.boat) { player.pos.set(CARRIER.x + 150, -player.spec.boat.keel - 0.45, CARRIER.z); player.gearDown = false; player.gear = 0; }   // a flying boat starts afloat beside the ship
+    say(player.spec.boat ? `Afloat beside the ship.  ${keyOf('ShiftLeft')}: power, and ease back as the speed comes` : player.spec.vtol ? `${keyOf('KeyV')}: nozzles down, then ${keyOf('ShiftLeft')} for power and lift straight off` : `${Math.round(CARRIER.len - 30)} m of deck and then the sea.  ${keyOf('ShiftLeft')}: power`, 10);
   } else {
     player.pos.set(AIRFIELD.x, AIRFIELD.h + 1600, AIRFIELD.z + 7000); player.vel.set(0, 0, -player.spec.cruise);
     if (player.spec.sweep) player.sweep = player.sweepWant = 1;
@@ -3826,7 +3903,8 @@ function updateBullets(dt, all) {
 }
 
 function hullHit(ac) {
-  for (const h of ac.spec.hull) { _pp.copy(h).applyQuaternion(ac.quat).add(ac.pos); if (_pp.y < groundAt(_pp.x, _pp.z)) return true; }
+  // A flying boat's hull may sit in the sea, but not a metre under it: that is a dug-in nose or wingtip, or a sinking wreck.
+  for (const h of ac.spec.hull) { _pp.copy(h).applyQuaternion(ac.quat).add(ac.pos); const gh = groundAt(_pp.x, _pp.z); if (_pp.y < gh - (ac.spec.boat && gh <= 0.5 ? 1.2 : 0)) return true; }
   return false;
 }
 function nearAirfield(ac) { return Math.abs(ac.pos.x - AIRFIELD.x) < 400 && Math.abs(ac.pos.z - AIRFIELD.z) < AIRFIELD.len / 2 + 300; }
@@ -3918,6 +3996,7 @@ function updateCamera(dt) {
       else mv.g.rotation.x = (mv.flap || 0) * ease - (mv.roll || 0) * (mv.side || 0) * ac.stick.roll + (mv.elev || 0) * clamp(ac.elev / 0.5 - 0.5 * ac.stick.pitch, -1, 1);   // part stick, so a push shows as clearly as a pull
     }
     if (ud.swing) for (const sg of ud.swing) sg.g.rotation.y = -sg.side * ac.spec.sweep.angle * smoothstep(0, 1, ac.sweep);   // eased at both ends, like a heavy part on a screw jack
+    if (ud.floats) { ac.floatDn = clamp((ac.floatDn || 0) + (groundAt(ac.pos.x, ac.pos.z) <= 0.5 && ac.pos.y < 150 ? dt : -dt) / 2.5, 0, 1); for (const fl of ud.floats) fl.g.rotation.z = -fl.side * 1.5 * smoothstep(0, 1, ac.floatDn); }
     if (ud.nozzles.length) for (const nz of ud.nozzles) nz.rotation.x = ac.spec.vtol.angle * ac.sweep;
     ac.mesh.userData.stores.forEach((st, i) => { st.visible = i < ac.msl; });
     for (const gl of ac.mesh.userData.glows) gl.scale.setScalar(0.35 + Math.min(ac.thr, 1) * 0.55 + Math.max(0, ac.thr - 1) * 1.2);
@@ -4182,7 +4261,7 @@ function drawHUD() {
     // Mission panel, top right, there the whole time: name, the briefing, what to do now, and the latest news in one line.
     let panelH = 0;
     const wrap = (str, wid, px) => { const rows = ['']; hud.font = `${px}px ui-monospace, Menlo, Consolas, monospace`; for (const wd of str.split(' ')) { const cur = rows[rows.length - 1]; if (cur && hud.measureText(cur + ' ' + wd).width > wid) rows.push(wd); else rows[rows.length - 1] = cur ? cur + ' ' + wd : wd; } return rows; };
-    if (mm) {
+    if (mm && mm.def) {
       const PW = Math.min(340, W * 0.3), x1 = W - 24; let y = 30;
       text(mm.def.name.toUpperCase(), x1, y, 14, 'right', '#ffffff'); y += 6;
       for (const r of wrap(mm.def.brief, PW, 11)) text(r, x1, y += 14, 11, 'right', '#d0dad3');
@@ -4237,7 +4316,8 @@ function drawHUD() {
     if (p.alive) {
       const blink = Math.floor(game.time * 5) % 2 === 0;
       const sink = -p.vel.y, hAhead = groundAt(p.pos.x + p.vel.x * 3, p.pos.z + p.vel.z * 3);
-      if (p.onGround) { if (p.ctrl.brake || (p.ctrl.throttle < 0.05 && p.speed < 4)) text('WHEEL BRAKES', cx, cy + 90, 16, 'center', '#ffe27a'); }
+      if (p.afloat) text('ON THE WATER', cx, cy + 90, 16, 'center', '#6ab8ff');
+      else if (p.onGround) { if (p.ctrl.brake || (p.ctrl.throttle < 0.05 && p.speed < 4)) text('WHEEL BRAKES', cx, cy + 90, 16, 'center', '#ffe27a'); }
       else if (blink && p.gear < 0.5 && (p.pos.y + p.vel.y * 3 < hAhead + 40 || (agl < 600 && sink > 60))) text('PULL UP', cx, cy + 90, 26, 'center', '#ff6a5a');
       else if (blink && !p.spec.gear.fixed && p.gear < 0.5 && agl < 500 && p.speed < p.spec.vStall * 1.6 && p.ctrl.throttle < 0.6) text('GEAR UP', cx, cy + 90, 22, 'center', '#ffe27a');
       else if (blink && !(p.spec.vtol && p.sweep > 0.5) && (Math.abs(p.alpha) > p.spec.alphaStall + 0.01 || p.speed < p.spec.vStall * 1.05)) text('STALL', cx, cy + 90, 24, 'center', '#ffe27a');
