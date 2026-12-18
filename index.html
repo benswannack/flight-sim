@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec l · reshaped models</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec m · model refinements</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -514,7 +514,7 @@ function planeSkin(spec, enemy) {
     bf109: { wing: [3.3, -0.1, 0.5], under: [3.3, -0.1, 0.5], fus: [2.95, 0.12, 0.3], fin: [4.9, 5.5, 0.1, 1.34] },
     lancaster: { wing: [11.5, -0.5, 1.1], under: [11.5, -0.5, 1.1], fus: [5.0, 0.15, 0.55], fin: [8.5, 9.55, 1.3, 1.95] },
     typhoon: { wing: [3.5, 3.7, 0.34], under: [3.5, 3.7, 0.34], fus: [-1.9, 0.15, 0.22], fin: [5.7, 6.95, 2.95, 3.3] },
-    su27: { wing: [5.3, 2.7, 0.5], under: [5.3, 2.7, 0.5], fus: [8.1, 1.9, 0.36], fin: [8.6, 9.6, 3.0, 3.3] },
+    su27: { wing: [5.3, 2.7, 0.5], under: [5.3, 2.7, 0.5], fus: [8.3, 2.2, 0.42], fin: [8.85, 9.75, 3.6, 3.95] },
     lightning: { wing: [3.6, 3.9, 0.42], under: [3.6, 3.9, 0.42], fus: [-3.0, 0.1, 0.36], fin: [7.4, 8.8, 3.5, 3.9] },
     phantom: { wing: [4.5, 2.75, 0.42], under: [4.5, 2.75, 0.42], fus: [1.6, 0.05, 0.34], fin: [7.75, 9.1, 2.72, 3.0] },
     tornado: { wing: [5.0, 1.0, 0.36], under: [5.0, 1.0, 0.36], fus: [-1.3, 0.25, 0.27], fin: [5.5, 6.2, 2.5, 2.85] },
@@ -797,9 +797,9 @@ function makeModel(spec, enemy) {
     glow(0.23, 0, 0.14, 6.01);
   } else if (spec.id === 'spitfire') {
     const wt = [0.3, 0.05], tt = [0.09, 0.05];
-    body([[-3.75, 0.33, 0.35, 0], [-3.2, 0.45, 0.5, -0.02], [-1.5, 0.5, 0.6, -0.02], [-0.2, 0.5, 0.66, 0], [1, 0.46, 0.62, 0.02], [3, 0.31, 0.45, 0.08], [5, 0.13, 0.25, 0.16], [6.0, 0.03, 0.1, 0.2]]);
-    add(cone(0.33, 0.95), flat(enemy ? 0x8a2a2a : 0x23272b), 0, 0, -4.22);   // spinner
-    canopy([[-0.42, 0.14, 0.02, 0.56], [-0.02, 0.3, 0.44, 0.56, 3.2], [0.92, 0.32, 0.47, 0.56, 2.6], [1.0, 0.3, 0.43, 0.55, 2.6], [1.95, 0.18, 0.16, 0.5]], [-0.02, 0.96, 1.45]);   // raked windscreen, sliding hood, fixed rear glazing
+    body([[-3.75, 0.3, 0.33, 0.02], [-3.2, 0.42, 0.5, -0.02, 2.4], [-1.5, 0.47, 0.62, -0.04, 2.4], [-0.2, 0.47, 0.68, 0, 2.3], [1, 0.43, 0.62, 0.04], [3, 0.28, 0.42, 0.1], [5, 0.12, 0.24, 0.18], [6.0, 0.03, 0.1, 0.22]]);
+    add(new THREE.SphereGeometry(0.31, 14, 8).scale(1, 1, 2.7), flat(enemy ? 0x8a2a2a : 0x23272b), 0, 0.02, -3.8);   // long rounded spinner
+    canopy([[-0.5, 0.14, 0.02, 0.56], [-0.02, 0.27, 0.37, 0.56, 2.8], [0.5, 0.3, 0.42, 0.56, 2.2], [0.95, 0.3, 0.4, 0.56, 2.2], [1.05, 0.27, 0.34, 0.55, 2.4], [2.0, 0.16, 0.12, 0.5]], [-0.02, 0.98, 1.5]);   // raked windscreen, sliding hood, fixed rear glazing
     add(new THREE.BoxGeometry(0.03, 0.5, 0.09), metal, 0, 0.95, 1.6);   // aerial mast
     // Elliptical wing and tailplane, traced as a polyline, with the aileron and elevator cut out of their trailing edges.
     const ellipse = (hs, z0, chord, lead) => { const pts = []; for (let i = 0; i <= 10; i++) { const t = (i / 10) * Math.PI; pts.push([0.3 + (hs - 0.3) * Math.sin(t), z0 + chord * (0.5 - 0.5 * Math.cos(t)) - lead * chord * Math.sin(t)]); } return pts; };
@@ -810,8 +810,8 @@ function makeModel(spec, enemy) {
     const tg = ellipse(1.6, 4.6, 1.2, 0.1), eh = [[0.3, 5.35], [tg[6][0], tg[6][1] - 0.22]];
     pair([...tg.slice(0, 7), eh[1], eh[0]], 0.17, tt);
     hinge([eh[0], eh[1], ...tg.slice(6)], 0.17, tt, { elev: 0.45 });
-    fin([[4.4, 0.2], [5.2, 1.5], [5.5, 1.53], [5.5, 0.2]], 0, 0.1);
-    rudder([[5.5, 0.1], [5.5, 1.53], [5.75, 1.55], [6.1, 0.9], [5.9, 0.1]], 0, 0.1);
+    fin([[4.3, 0.22], [4.75, 0.85], [5.1, 1.38], [5.4, 1.6], [5.5, 1.62], [5.5, 0.2]], 0, 0.1);
+    rudder([[5.5, 0.02], [5.5, 1.62], [5.68, 1.72], [5.92, 1.62], [6.14, 1.25], [6.2, 0.75], [6.08, 0.2], [5.85, 0.0]], 0, 0.1);   // the pointed, rounded Spitfire rudder
     for (const sx of [-1, 1]) {
       add(new THREE.BoxGeometry(0.07, 0.1, 1.3), dark, sx * 0.5, 0.16, -2.3);          // exhaust stacks
       add(new THREE.BoxGeometry(0.7, 0.3, 1.3), skin.under, sx * 2.3, -0.66, 0.4);     // radiators
@@ -887,6 +887,7 @@ function makeModel(spec, enemy) {
     add(new THREE.PlaneGeometry(1.14, 0.5), hole, 0, -0.72, -3.62);
     add(tube(0.018, 0.03, 0.8, 6), metal, 0, -0.1, -8.35);
     canopy([[-5.6, 0.08, 0.02, 0.42], [-5.1, 0.32, 0.4, 0.5, 2.4], [-4.3, 0.42, 0.58, 0.6, 2.4], [-3.4, 0.44, 0.6, 0.68, 2.4], [-2.5, 0.36, 0.42, 0.7, 2.4], [-1.6, 0.14, 0.1, 0.7]], [-5.1, -2.6]);
+    body([[-2.7, 0.3, 0.26, 0.64, 2], [0, 0.3, 0.24, 0.56, 2], [3, 0.2, 0.16, 0.54, 2], [4.6, 0.05, 0.05, 0.56]], 0, 8);   // spine from the hood back to the fin
     hinge([[0.62, -4.1], [2.15, -3.45], [2.15, -3.15], [0.62, -3.3], [0.62, -4.6]], 0.3, tt, { elev: -0.4 });   // foreplanes: nose-up is leading edge up, the opposite of a tailplane
     pair([[0.9, -2.0], [5.45, 4.3], [5.45, te(5.45)], [5.3, te(5.3)], [5.3, te(5.3) - 0.7], [1.2, te(1.2) - 0.7], [1.2, te(1.2)], [0.9, te(0.9)]], wy, wt);
     hinge([[1.23, te(1.23) - 0.7], [3.2, te(3.2) - 0.7], [3.2, te(3.2)], [1.23, te(1.23)]], wy, wt, { flap: 0.4, elev: 0.3 });
@@ -902,10 +903,10 @@ function makeModel(spec, enemy) {
     const wt = [0.28, 0.07], tt = [0.12, 0.08], wy = 0.2, te = (x) => 5.2 - (x - 2.3) * 0.06;
     // A drooped nose and humped cockpit run back into a broad flat body; the engines hang well apart underneath,
     // a fin stands on each side and a long sting pokes out between the jet pipes.
-    body([[-10.9, 0.03, 0.03, -0.25], [-10, 0.3, 0.3, -0.2], [-8.5, 0.5, 0.55, -0.05], [-7, 0.6, 0.75, 0.15, 2.4], [-5.5, 0.68, 0.85, 0.3, 2.6], [-3.5, 0.8, 0.7, 0.3, 3], [-1, 0.9, 0.5, 0.3, 3.5], [2, 0.8, 0.42, 0.28, 3.5]]);
+    body([[-10.9, 0.03, 0.03, -0.5], [-10, 0.3, 0.3, -0.4], [-8.5, 0.5, 0.55, -0.15], [-7, 0.6, 0.75, 0.12, 2.4], [-5.5, 0.68, 0.85, 0.3, 2.6], [-3.5, 0.8, 0.7, 0.3, 3], [-1, 0.9, 0.5, 0.3, 3.5], [2, 0.8, 0.42, 0.28, 3.5]]);
     body([[-6.5, 0.7, 0.14, 0.22, 4], [-4.5, 1.3, 0.24, 0.24, 4], [-2, 2.3, 0.34, 0.25, 4], [3, 2.4, 0.34, 0.2, 4], [7, 2.2, 0.25, 0.15, 4], [8.5, 0.5, 0.15, 0.15, 4]], 0, 12);
     body([[6, 0.35, 0.3, 0.2], [9.5, 0.3, 0.28, 0.2], [10.9, 0.08, 0.08, 0.2]], 0, 8);
-    add(tube(0.018, 0.03, 0.9, 6), metal, 0, -0.25, -11.3);
+    add(tube(0.018, 0.03, 0.9, 6), metal, 0, -0.5, -11.3);
     canopy([[-8.2, 0.08, 0.02, 0.48], [-7.6, 0.34, 0.42, 0.6, 2.4], [-6.6, 0.44, 0.6, 0.8, 2.4], [-5.5, 0.44, 0.55, 0.95, 2.4], [-4.6, 0.3, 0.25, 0.95, 2.4], [-3.9, 0.12, 0.05, 0.9]], [-7.6, -5.0]);
     pair([[2.3, -1.5], [7.35, 3.05], [7.35, te(7.35)], [7.2, te(7.2)], [7.2, te(7.2) - 0.8], [2.6, te(2.6) - 0.8], [2.6, te(2.6)], [2.3, te(2.3)]], wy, wt);
     hinge([[2.63, te(2.63) - 0.8], [5.2, te(5.2) - 0.8], [5.2, te(5.2)], [2.63, te(2.63)]], wy, wt, { flap: 0.5, roll: 0.2 });
@@ -916,9 +917,9 @@ function makeModel(spec, enemy) {
       add(new THREE.PlaneGeometry(1.0, 1.1), hole, sx * 1.4, -0.55, -2.82);
       add(tube(0.44, 0.52, 0.9), dark, sx * 1.4, -0.3, 9.2);
       glow(0.42, sx * 1.4, -0.3, 9.66);
-      fin([[5.6, 0.4], [6.8, 0.45], [8.6, 3.3], [9.6, 3.3], [9.56, 2.9], [9.0, 2.9], [9.0, 0.6], [9.5, 0.6], [9.4, 0.4]], sx * 2.25, 0.13);
-      rudder([[9.0, 0.6], [9.0, 2.9], [9.56, 2.9], [9.5, 0.6]], sx * 2.25, 0.12);
-      fin([[7.2, -0.1], [8.8, -0.1], [8.6, -0.75], [7.6, -0.75]], sx * 2.25, 0.06);   // ventral fins
+      fin([[5.3, 0.4], [6.9, 0.45], [8.85, 3.95], [9.75, 3.95], [9.7, 3.4], [9.1, 3.4], [9.1, 0.6], [9.6, 0.6], [9.5, 0.4]], sx * 2.25, 0.13);   // tall fins, cropped at the tip
+      rudder([[9.1, 0.6], [9.1, 3.4], [9.7, 3.4], [9.6, 0.6]], sx * 2.25, 0.12);
+      fin([[6.9, -0.1], [8.9, -0.1], [8.7, -0.95], [7.5, -0.95]], sx * 2.25, 0.06);   // ventral fins
       add(new THREE.BoxGeometry(0.09, 0.09, 2.6), metal, sx * 7.4, wy, 3.9);          // wingtip rails
     }
   } else if (spec.id === 'lightning') {
