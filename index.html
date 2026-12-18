@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec n · see-through fix</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec o · bandits stay and fight</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -3459,7 +3459,7 @@ function chatter() {}   // enemy radio calls used to be shown; the owner did not
 
 // Each enemy pilot is in one of a few moods. attack: hunt the player. break: hard turns and reversals with the
 // player behind. valley: dive for low ground and run along it. zoom: trade speed for height. extend: open the
-// range after a pass, then come back. flee: a pilot whose nerve has gone, running low and away.
+// range after a pass, then come back. Every mood but attack runs out and leads back to attack: nobody leaves the fight.
 const _t1 = new V3(), _t2 = new V3(), _t3 = new V3();
 // Point an aircraft along `dir` the way the enemy pilots do, but level the wings when it is nearly there.
 function flyDir(ac, dir, maxPull = 0.7) {
@@ -3506,14 +3506,20 @@ function aiUpdate(e, dt) {
   let attacking = false;
   c.throttle = e.spec.maxThrottle; c.brake = 0; c.missile = false; c.flare = false;
 
-  // Damage beyond a pilot's nerve makes him panic for the rest of the fight: he runs, shoots wildly from too far
-  // out, flies lower than is safe and sometimes just freezes.
+  // Damage beyond a pilot's nerve rattles him for the rest of the fight: he shoots wildly from too far out, flies
+  // lower than is safe and sometimes just freezes. He does not run away: the owner found a fleeing bandit boring.
   const panic = 1 - e.hp / e.spec.hp > ai.nerve;
-  if (panic && !ai.panicked) { ai.panicked = true; ai.state = 'flee'; ai.stateT = 7 + Math.random() * 6; talk('Bandit is hit and running'); }
+  if (panic) ai.panicked = true;
   const pf = p.fwd(_d), pNose = pf.dot(toP);   // −1 when the player's nose is right on this aircraft
   const threatened = p.alive && dist < 1300 && pNose < -0.93 && fwd.dot(toP) < 0.3;
   ai.threatT = threatened ? ai.threatT + dt : Math.max(0, ai.threatT - dt * 0.5);
   ai.stateT -= dt; ai.freezeT -= dt;
+  // Evading is only ever temporary. Once nobody has been pointing at him for a couple of seconds a pilot who dived
+  // for the valley comes straight back into the fight.
+  ai.clearT = threatened ? 0 : (ai.clearT || 0) + dt;
+  if (ai.state === 'valley' && ai.clearT > 2.5 && !ai.evader) ai.stateT = 0;
+  // Break into the attacker, the side he is on, which is what forces him to overshoot.
+  const breakSide = () => { const sd = _t1.set(1, 0, 0).applyQuaternion(e.quat).dot(toP); return Math.abs(sd) > 0.08 ? Math.sign(sd) : Math.random() < 0.5 ? -1 : 1; };
   // An evader never hunts: whenever he would go back to attacking he picks another way of staying out of the sights.
   if (ai.evader && ai.state === 'attack') {
     const r = Math.random(), high = e.pos.y - groundAt(e.pos.x, e.pos.z) > 1200;
@@ -3528,14 +3534,14 @@ function aiUpdate(e, dt) {
       // Display-team tricks for pilots who have them: a corkscrew that is hard to track, or rolling over and pulling through.
       if (ai.tricks && !panic && r < 0.4) { ai.state = 'barrel'; ai.stateT = 3.5 + Math.random() * 2; }
       else if (ai.tricks && !panic && r < 0.6 && high) { ai.state = 'split'; ai.stateT = 2.6; }
-      else if (panic || r < 0.45) { ai.state = 'valley'; ai.stateT = 10 + Math.random() * 6; talk('Bandit diving for the valley'); }
-      else if (r < 0.65 && e.speed > p.speed + 15) { ai.state = 'zoom'; ai.stateT = 4; }
-      else { ai.state = 'break'; ai.stateT = 5 + Math.random() * 3; ai.side = Math.random() < 0.5 ? -1 : 1; ai.flipT = 2 + Math.random() * 1.5; }
+      else if (r < 0.2) { ai.state = 'valley'; ai.stateT = 5 + Math.random() * 3; }
+      else if (r < 0.4 && e.speed > p.speed + 15) { ai.state = 'zoom'; ai.stateT = 3; }
+      else { ai.state = 'break'; ai.stateT = 5 + Math.random() * 3; ai.side = breakSide(); ai.flipT = 3 + Math.random() * 2; }
     }
     if (panic && ai.freezeT < -4 && Math.random() < dt * 0.25) ai.freezeT = 1 + Math.random() * 1.5;
   } else if (ai.stateT <= 0) {
-    // Turning has not shaken him off, so try something else: reverse once more, or give up and run for the hills.
-    if (ai.state === 'break' && threatened) { if (Math.random() < 0.5) { ai.side = -ai.side; ai.stateT = 3; } else { ai.state = 'valley'; ai.stateT = 10 + Math.random() * 6; talk('Bandit diving for the valley'); } }
+    // Turning has not shaken him off, so try something else: reverse, or now and then a short dash through low ground.
+    if (ai.state === 'break' && threatened) { if (Math.random() < 0.7) { ai.side = -ai.side; ai.stateT = 3; } else { ai.state = 'valley'; ai.stateT = 5 + Math.random() * 3; } }
     else ai.state = 'attack';
   }
   // A missile on the way: stop hunting and break, come out of afterburner so the flares look hotter than the
@@ -3556,7 +3562,7 @@ function aiUpdate(e, dt) {
     // bandit left to fire for the whole pass shot one down from full health in two seconds.
     if (ai.passT > (ai.press ? 10 : 5) || dist < (ai.press ? 130 : 220) || (p.isPlayer && (ai.shotT || 0) > BOMBER_BURST)) { ai.passT = 0; ai.shotT = 0; ai.state = 'extend'; ai.stateT = ai.press ? 2.5 + Math.random() * 1.5 : 8 + Math.random() * 6; }
   }
-  const low = ai.state === 'valley' || ai.state === 'flee';
+  const low = ai.state === 'valley';
 
   const hNow = groundAt(e.pos.x, e.pos.z);
   const h2 = groundAt(e.pos.x + e.vel.x * 2, e.pos.z + e.vel.z * 2), h4 = groundAt(e.pos.x + e.vel.x * 4, e.pos.z + e.vel.z * 4);
@@ -3573,7 +3579,7 @@ function aiUpdate(e, dt) {
   } else if (ai.freezeT > 0) {
     dir.set(fwd.x, 0, fwd.z).normalize();
   } else if (low) {
-    lowGround(e, dir, ai.state === 'flee' || threatened ? toP : null);
+    lowGround(e, dir, threatened ? toP : null);
     dir.y = clamp((Math.max(hNow, h2) + (panic ? 75 : 120) - e.pos.y) / 500, -0.45, 0.35);
   } else if (ai.state === 'break') {
     if ((ai.flipT -= dt) <= 0) { ai.side = -ai.side; ai.flipT = 2 + Math.random() * 2; }
@@ -3591,7 +3597,7 @@ function aiUpdate(e, dt) {
   } else if (dist < 200) {
     dir.copy(toP).multiplyScalar(-1); dir.y += 0.6;
     // After a close pass an energy fighter keeps going and comes back with speed; a turn fighter hauls straight round.
-    if (ai.boomer) { ai.state = 'extend'; ai.stateT = 3 + Math.random() * 2; }
+    if (ai.boomer) { ai.state = 'extend'; ai.stateT = 2 + Math.random() * 1.2; }
   } else {
     attacking = true;
     ai.jinkT -= dt;
@@ -3698,7 +3704,10 @@ function fireGuns(ac, dt) {
 
 // ───────────────────────── missiles, rockets and flares ─────────────────────────
 // 'ir' is a heat-seeking missile: it needs a lock, steers itself and can be fooled by flares. 'rocket' is unguided.
-const STORE = { ir: { burn: 2.2, accel: 300, life: 13, dmg: 70, fuse: 13, maxG: 30 }, rocket: { burn: 1.1, accel: 320, life: 6, dmg: 60, fuse: 0 } };
+const STORE = { ir: { burn: 2.2, accel: 300, life: 13, dmg: 70, fuse: 13, maxG: 30, maxGPlayer: 11 }, rocket: { burn: 1.1, accel: 320, life: 6, dmg: 60, fuse: 0 } };
+// The player's flares work better than the enemy's, and a missile chasing the player cannot turn as hard (`maxGPlayer`):
+// measured before, flares alone failed half the time and a hard turn without flares never worked.
+let FLARE_PLAYER = 0.4;
 const LOCK_TIME = 1.6, SEEK = 0.22;   // seconds of steady tracking for a lock; half-angle of the seeker's view
 const missiles = [], flares = [], mslPool = [];
 const mslGeo = new THREE.CylinderGeometry(0.07, 0.07, 2.6, 6).rotateX(Math.PI / 2), mslMat = new THREE.MeshBasicMaterial({ color: 0xe8eaee });
@@ -3718,12 +3727,12 @@ function dropFlare(ac) {
   // Each flare gets one chance to pull each missile off. A hot afterburner makes the aircraft the brighter target,
   // an idling engine the dimmer one, and a missile about to hit already has a seeker full of aircraft.
   for (const m of missiles) if (m.tgt === ac) {
-    let pr = 0.14;
+    let pr = ac.isPlayer ? FLARE_PLAYER : 0.14;
     if (ac.thr > 1.02) pr *= 0.4; else if (ac.thr < 0.5) pr *= 1.4;
     if (m.p.distanceToSquared(ac.pos) < 350 * 350) pr *= 0.3;
     // From dead astern the seeker is looking straight up the jet pipe, so flares alone rarely work: turn first.
     if (_a.copy(ac.pos).sub(m.p).normalize().dot(ac.fwd(_b)) > 0.8) pr *= 0.35;
-    if (Math.random() < pr) { m.tgt = f; m.fooled = true; }
+    if (Math.random() < pr) { m.tgt = f; m.fooled = true; if (ac.isPlayer) say('Missile decoyed by a flare', 3); }
   }
 }
 // Free-fall bombs, a ground target to drop them on in arcade, and a tail gun that looks after itself.
@@ -3863,7 +3872,7 @@ function updateStores(dt, all) {
           // Proportional navigation: turn at a multiple of the rate the sight line is swinging, which flies a collision course.
           const vr = _c.copy(t.vel).sub(m.v), vc = Math.max(-vr.dot(r), 100);
           const acc = _e.crossVectors(_d.crossVectors(r, vr).multiplyScalar(1 / d), r).multiplyScalar(4 * vc);
-          const lim = spec.maxG * GRAV * Math.min(1, (sp / 450) ** 2), a = Math.min(acc.length(), lim);
+          const lim = (t.isPlayer ? spec.maxGPlayer : spec.maxG) * GRAV * Math.min(1, (sp / 450) ** 2), a = Math.min(acc.length(), lim);
           if (a > 1) { m.v.addScaledVector(acc.setLength(a), dt); m.v.multiplyScalar(1 - Math.min(0.5, (0.1 * a * dt) / sp)); }   // turning costs speed
         }
         if (m.tgt && !m.tgt.flare && (!t.inbound || m.p.distanceToSquared(t.pos) < t.inbound.p.distanceToSquared(t.pos))) t.inbound = m;
@@ -4422,7 +4431,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Test hooks: lets the sim be stepped without rendering.
-window.sim = { gorgeLine, props, bombs, dropBomb, loadRoute, THREE, kill, particles, TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, CARRIER, depots, depotHit, setNight, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
+window.sim = { STORE, flareP: (v) => { FLARE_PLAYER = v; }, gorgeLine, props, bombs, dropBomb, loadRoute, THREE, kill, particles, TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, CARRIER, depots, depotHit, setNight, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
 </script>
 </body>
 </html>
