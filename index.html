@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec h · lighter bombers</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec i · stronger air brake</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1607,7 +1607,9 @@ const PLANES = {
     hp: 160, hitRadius: 12, cruise: 300, foe: 'phantom', cam: { h: 8, d: 54, eye: [0, 1.0, -11.6] },
   },
 };
-const FLARE_PUSH = 0.4;   // most nose-down rate (rad/s) the landing aid may ask for
+const FLARE_PUSH = 0.4;
+// The air brakes as first sized took 35 to 45 s to pull a jet from 250 to 150 m/s: the owner could not feel them.
+const AIRBRAKE = 2.5;   // most nose-down rate (rad/s) the landing aid may ask for
 const AFT_AREA = 0.045, SURF_CD0 = 0.008, STALL_WIDTH = 0.16, SOUND0 = 340.3;
 // Tail authority the pitch loop was tuned at; other planes are scaled to match it.
 const PITCH_AUTH_REF = 22.6;
@@ -1930,7 +1932,7 @@ class Aircraft {
     // A fast jet pulled hard scrubs its speed off quickly, down toward the speed where it turns tightest; below that the
     // turn costs no more than before. Without it a turn begun fast stays kilometres wide (the owner's complaint about the F-16, which the Phantom has since replaced).
     const bl = sp.bleed, scrub = bl ? bl.area * (bl.spread ? 1 - this.sweep : 1) * smoothstep(bl.from, bl.full, V) * clamp((this.g - 2) / (lim.g - 2), 0, 1) ** 2 : 0;   // `spread`: only with swing wings out
-    _F.z -= k * _vb.z * (sp.bodyCdA * (1 + sp.waveK * smoothstep(0.9, 1.1, mach) + idle + (sw ? (sw.drag - 1) * (1 - this.sweep) : 0) + (sp.vtol && this.sweepWant ? sp.vtol.drag * this.sweep : 0)) + sp.wing.S * 0.7 * aX * aX + scrub + sp.brakeArea * c.brake + sp.gear.area * 1.6 * this.gear + (this.alive ? 0 : 1));
+    _F.z -= k * _vb.z * (sp.bodyCdA * (1 + sp.waveK * smoothstep(0.9, 1.1, mach) + idle + (sw ? (sw.drag - 1) * (1 - this.sweep) : 0) + (sp.vtol && this.sweepWant ? sp.vtol.drag * this.sweep : 0)) + sp.wing.S * 0.7 * aX * aX + scrub + sp.brakeArea * AIRBRAKE * c.brake + sp.gear.area * 1.6 * this.gear + (this.alive ? 0 : 1));
     // Ground cushion: with the gear down, the last few metres of a descent are slowed, a much stronger version
     // of real ground effect. A steady approach then touches down inside the gear's limit without a perfect flare.
     if (this.land > 0.99 && this.alive && this.vel.y < -1.5) {
