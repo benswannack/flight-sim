@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec j · speed in m/s</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec k · metres</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -2185,7 +2185,7 @@ const newAI = (skill, i = 0) => ({ skill, nerve: 0.3 + Math.random() * 0.45, boo
   state: 'attack', stateT: 0, threatT: 0, freezeT: 0, flipT: 0, seenT: 0, lockT: 0, panicked: false, jink: new V3(), jinkT: 0, noise: new V3(), burst: 0 });
 // Bombers cannot fight, so two fighters fly with them. Each picks a bandit near the bomber and fights it with the
 // enemy's own AI; with nothing to shoot they sit off the bomber's wings.
-const HIDE_ALT = 6096;   // 20,000 ft: above this the bandits cannot find a bomber
+const HIDE_ALT = 6000;   // above this the bandits cannot find a bomber
 function escortFly(f, dt) {
   const ai = f.ai, t = ai.target, ward = f.ward || player;   // in arcade the player's bomber; in a mission whoever he is told to guard
   // Give up on a bandit who has been driven off or dragged the fight away: the job is the bomber, not the kill.
@@ -3974,7 +3974,7 @@ function simulate(dt) {
   else if (game.state === 'play') {
     const agl = player.pos.y - groundAt(player.pos.x, player.pos.z);
     if (player.spec.stores.type === 'bomb' && !game.tgt && game.airborne) { placeTarget(); say('Target marked: bomb the depot', 4); }
-    if (player.spec.escort && game.airborne && !game.escorted && !game.peace) { game.escorted = true; if (game.wave === 0) game.waveT = Math.max(game.waveT, 30); spawnEscorts(500); say('Escorts joining. Bandits cannot find you above 20,000 ft', 6); }
+    if (player.spec.escort && game.airborne && !game.escorted && !game.peace) { game.escorted = true; if (game.wave === 0) game.waveT = Math.max(game.waveT, 30); spawnEscorts(500); say('Escorts joining. Bandits cannot find you above 6,000 m', 6); }
     const hid = !!(player.spec.escort && player.alive && player.pos.y > HIDE_ALT);   // a plain boolean: `undefined` here re-sent the message every frame for fighters
     if (hid !== !!game.hidden) game.hidden = hid;
     if (!game.airborne && agl > 100) { game.airborne = true; game.needsService = true; game.waveT = Math.max(game.waveT, 4); }
@@ -4200,11 +4200,11 @@ function drawHUD() {
     }
 
     // Tapes and readouts.
-    const ft = p.pos.y * 3.281, agl = (p.pos.y - groundAt(p.pos.x, p.pos.z)) * 3.281;
+    const agl = p.pos.y - groundAt(p.pos.x, p.pos.z);
     const lx = cx - Math.min(330, W * 0.3), rx = cx + Math.min(330, W * 0.3);
     hud.strokeRect(lx - 74, cy - 16, 74, 30); text(p.speed.toFixed(0), lx - 8, cy + 6, 20, 'right'); text('M/S', lx - 74, cy - 22, 11);
-    hud.strokeRect(rx, cy - 16, 86, 30); text((Math.round(ft / 10) * 10).toFixed(0), rx + 78, cy + 6, 20, 'right'); text('FT', rx + 68, cy - 22, 11);
-    text('AGL ' + (Math.round(agl / 10) * 10).toFixed(0), rx + 86, cy + 32, 12, 'right');
+    hud.strokeRect(rx, cy - 16, 86, 30); text(p.pos.y.toFixed(0), rx + 78, cy + 6, 20, 'right'); text('M', rx + 76, cy - 22, 11);
+    text('AGL ' + agl.toFixed(0), rx + 86, cy + 32, 12, 'right');
     text('G   ' + p.g.toFixed(1), lx - 74, cy + 34, 13);
     text('AOA ' + ((p.alpha * 180) / Math.PI).toFixed(0) + '°', lx - 74, cy + 52, 13);
     text('M   ' + p.mach.toFixed(2), lx - 74, cy + 70, 13);
@@ -4343,8 +4343,8 @@ function drawHUD() {
       const sink = -p.vel.y, hAhead = groundAt(p.pos.x + p.vel.x * 3, p.pos.z + p.vel.z * 3);
       if (p.afloat) text('ON THE WATER', cx, cy + 90, 16, 'center', '#6ab8ff');
       else if (p.onGround) { if (p.ctrl.brake || (p.ctrl.throttle < 0.05 && p.speed < 4)) text('WHEEL BRAKES', cx, cy + 90, 16, 'center', '#ffe27a'); }
-      else if (blink && p.gear < 0.5 && (p.pos.y + p.vel.y * 3 < hAhead + 40 || (agl < 600 && sink > 60))) text('PULL UP', cx, cy + 90, 26, 'center', '#ff6a5a');
-      else if (blink && !p.spec.gear.fixed && p.gear < 0.5 && agl < 500 && p.speed < p.spec.vStall * 1.6 && p.ctrl.throttle < 0.6) text('GEAR UP', cx, cy + 90, 22, 'center', '#ffe27a');
+      else if (blink && p.gear < 0.5 && (p.pos.y + p.vel.y * 3 < hAhead + 40 || (agl < 180 && sink > 60))) text('PULL UP', cx, cy + 90, 26, 'center', '#ff6a5a');
+      else if (blink && !p.spec.gear.fixed && p.gear < 0.5 && agl < 150 && p.speed < p.spec.vStall * 1.6 && p.ctrl.throttle < 0.6) text('GEAR UP', cx, cy + 90, 22, 'center', '#ffe27a');
       else if (blink && !(p.spec.vtol && p.sweep > 0.5) && (Math.abs(p.alpha) > p.spec.alphaStall + 0.01 || p.speed < p.spec.vStall * 1.05)) text('STALL', cx, cy + 90, 24, 'center', '#ffe27a');
       if (Math.hypot(p.pos.x, p.pos.z) > SIZE * 0.75) text('Leaving the combat area: turn back', cx, 64, 14, 'center', '#ffe27a');
     }
