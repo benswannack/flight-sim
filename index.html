@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec f · Catalina flying boat</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec g · gentler landing aid</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -1604,6 +1604,7 @@ const PLANES = {
     hp: 160, hitRadius: 12, cruise: 300, foe: 'phantom', cam: { h: 8, d: 54, eye: [0, 1.0, -11.6] },
   },
 };
+const FLARE_PUSH = 0.4;   // most nose-down rate (rad/s) the landing aid may ask for
 const AFT_AREA = 0.045, SURF_CD0 = 0.008, STALL_WIDTH = 0.16, SOUND0 = 340.3;
 // Tail authority the pitch loop was tuned at; other planes are scaled to match it.
 const PITCH_AUTH_REF = 22.6;
@@ -1850,14 +1851,17 @@ class Aircraft {
     // Soft limits: angle of attack sits just short of the stall, load factor at the airframe limit.
     qCmd -= Math.max(0, this.alpha - sp.alphaLim) * AOA_GAIN + Math.max(0, gNow - lim.g) * 0.25;
     qCmd = clamp(qCmd + Math.max(0, -0.14 - this.alpha) * 8, -1.2, 1.2);
-    if (this.land > 0.99 && !this.onGround && this.pos.y + sp.gear.main[1] - groundAt(this.pos.x, this.pos.z) < 40) {
-      // Low with the gear down: cap the nose-up attitude, so an over-eager flare cannot balloon into a stall.
-      this.fwd(_ax); qCmd -= Math.max(0, Math.asin(clamp(_ax.y, -1, 1)) - 0.17 - Math.max(0, sp.sitPitch) * 0.3) * 6;
-      // With the power back the flare may level the aircraft off but not climb it away, which is what ends in a stall.
-      if (this.thr < 0.4) qCmd -= Math.max(0, this.vel.y + 0.3) * 0.2;
-      // These two were sized for fighters. A bomber obeying them threw its nose down several times faster than it can
-      // pitch and dived into the runway, so a slow-pitching type is never pushed down faster than its own limit.
-      if (lim.pitchRate < 0.4) qCmd = Math.max(qCmd, -lim.pitchRate);
+    if (this.land > 0.99 && !this.onGround) {
+      // Low and slow with the gear down and the power back, an over-eager flare balloons into a stall. Two gentle pushes
+      // stop that: one against a very nose-high attitude, one against climbing away at idle. The owner found the first
+      // version "violently" steering down: it cut in all at once under 40 m, also on take-off and go-around, and pushed
+      // twice as hard. Now it fades in below 30 m, only acts with the throttle back, and is capped (`FLARE_PUSH`).
+      const hgt = this.pos.y + sp.gear.main[1] - groundAt(this.pos.x, this.pos.z), k = smoothstep(30, 8, hgt) * smoothstep(0.7, 0.4, this.thr);
+      this.fwd(_ax);
+      const push = Math.max(0, Math.asin(clamp(_ax.y, -1, 1)) - 0.21 - Math.max(0, sp.sitPitch) * 0.3) * 3 + (this.thr < 0.4 ? Math.max(0, this.vel.y + 0.3) * 0.2 : 0);
+      qCmd -= Math.min(push, FLARE_PUSH) * k;
+      // A slow-pitching type (the bombers) is never pushed down faster than its own limit: it dived into the runway.
+      if (k > 0 && lim.pitchRate < 0.4) qCmd = Math.max(qCmd, -lim.pitchRate);
     }
     if (this.onGround) {
       // On the wheels: stop the rotation short of a tail strike, and don't let the loop wind up while rolling slowly.
