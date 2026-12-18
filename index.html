@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec b · Bf 109 E shape, rudders fixed</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec c · Lancaster dam run</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -2946,14 +2946,18 @@ const MISSIONS = [
     },
   },
   {
-    id: 'dam', group: 'mission', name: 'Dam run', plane: 'vulcan', start: 'air',
-    brief: 'A dam stands at the head of the river gorge. Radar on the rim sees anything more than 150 m above the river, so go up the gorge underneath it. Drop on the dam, pull up over it, and run for home.',
+    id: 'dam', group: 'mission', name: 'Dam run', plane: 'lancaster', start: 'air',
+    brief: 'A dam stands at the head of the river gorge. Radar on the rim sees anything more than 150 m above the river, so go up the gorge underneath it. The wall stands 105 m over the river: stay above that, drop on the dam, then carry on up the valley and out to sea.',
     setup(m) {
-      const G = m.G = gorgeLine(), p = player, back = G[0].clone().sub(G[5]).setY(0).normalize();
-      p.pos.copy(G[0]).addScaledVector(back, 2600).setY(110); p.vel.copy(back).multiplyScalar(-150);
-      p.quat.setFromRotationMatrix(_m4.lookAt(ORIGIN, p.vel, UP)); p.ctrl.throttle = 0.6; camQ.copy(p.quat); camQ1.copy(p.quat); camVel.copy(p.vel);
-      const kd = m.kd = G.findIndex((q) => q.z <= -8600), c = G[kd], t = m.dt = G[kd + 2].clone().sub(G[kd - 2]).setY(0).normalize(), n = m.dn = new V3(t.z, 0, -t.x);
-      m.dam = new V3(c.x, c.y, c.z); m.crest = c.y + 105; m.sus = 0; m.cool = 0; m.scr = 0; m.home = fieldPt(0, 500, 0);
+      const G = m.G = gorgeLine(), p = player, kd = m.kd = G.findIndex((q) => q.z <= -8600), c = G[kd];
+      // The owner wanted about three minutes in a Lancaster, so it starts already in the gorge, DAM_RUN short of the wall.
+      const ks = kd - Math.round(DAM_RUN / 200), back = G[ks].clone().sub(G[ks + 5]).setY(0).normalize();
+      p.pos.copy(G[ks]).setY(G[ks].y + 120); p.vel.copy(back).multiplyScalar(-105);
+      p.quat.setFromRotationMatrix(_m4.lookAt(ORIGIN, p.vel, UP)); p.ctrl.throttle = 0.85; camQ.copy(p.quat); camQ1.copy(p.quat); camVel.copy(p.vel);
+      const t = m.dt = G[kd + 2].clone().sub(G[kd - 2]).setY(0).normalize(), n = m.dn = new V3(t.z, 0, -t.x);
+      m.dam = new V3(c.x, c.y, c.z); m.crest = c.y + 105; m.sus = 0; m.cool = 0; m.scr = 0;
+      // The way out is straight on: the Lancaster cannot climb the ridge between the dam and the airfield.
+      { const e = G[G.length - 1]; m.home = e.clone().addScaledVector(e.clone().sub(G[G.length - 6]).setY(0).normalize(), 3000); }
       const g = new THREE.Group(), con = new THREE.MeshLambertMaterial({ color: 0xa39f94 }), lm = new THREE.MeshBasicMaterial({ color: 0xffd48a });
       m.seg = [[-205, 260], [0, 150], [205, 260]].map(([x, w]) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 125, 26), con); b.position.set(x, 42.5, 0); g.add(b); return b; });
       for (let x = -300; x <= 300; x += 60) { const l = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.5, 2.5), lm); l.position.set(x, 108, 0); g.add(l); }
@@ -2966,12 +2970,12 @@ const MISSIONS = [
         if (m.breached) return;
         m.breached = true; m.bt = 0; m.seg[1].visible = false;
         for (let i = 0; i < 7; i++) explosion(_b.copy(m.dam).addScaledVector(n, (i - 3) * 24).setY(m.dam.y + 20 + i * 9), _a.set(0, 30, 0), 3);
-        say('The dam is breached! Fighters are up. Run for home', 6);
+        say('The dam is breached! Fighters are up. Carry on out to sea', 6);
       };
       m.onBomb = (q) => { const [al, ac] = local(q); if (Math.abs(al) < 90 && Math.abs(ac) < 300) m.breach(); };
       m.scramble = (n2) => {
         const fw = _m1.set(p.vel.x, 0, p.vel.z).normalize();
-        for (let i = 0; i < n2; i++) { const pos = p.pos.clone().addScaledVector(fw, 6000 + i * 300); pos.x += (i ? 1 : -1) * 700; pos.y = Math.max(p.pos.y, groundAt(pos.x, pos.z)) + 900; spawnEnemy(PLANES.mig15, pos, p.pos, 0.6, {}); }
+        for (let i = 0; i < n2; i++) { const pos = p.pos.clone().addScaledVector(fw, 6000 + i * 300); pos.x += (i ? 1 : -1) * 700; pos.y = Math.max(p.pos.y, groundAt(pos.x, pos.z)) + 900; spawnEnemy(PLANES.bf109, pos, p.pos, 0.6, {}); }
       };
     },
     update(m, dt) {
@@ -2984,8 +2988,8 @@ const MISSIONS = [
         m.bt += dt; m.lake.position.y = Math.max(m.dam.y + 4, m.crest - 12 - m.bt * 5);
         if (m.bt < 25 && Math.random() < dt * 30) puff(_m1.copy(m.dam).addScaledVector(m.dn, (Math.random() - 0.5) * 140).addScaledVector(m.dt, 20 + Math.random() * 60).setY(m.dam.y + Math.random() * 50), _m2.copy(m.dt).multiplyScalar(25).setY(6), 5, 16, 5, 0.86, 0.92, 0.96, 0.7);
         if (!m.last) { m.last = true; m.scramble(2); }
-        m.warn = null; m.nav = m.home; m.navLabel = 'HOME'; m.objective = `Dam breached: get home · ${(hdist(p.pos, m.home) / 1000).toFixed(1)} km`;
-        if (hdist(p.pos, m.home) < 2500) missionEnd(m, true, m.scr ? `Home, after radar caught you ${m.scr === 1 ? 'once' : m.scr + ' times'}.` : 'Home, and radar never saw you.');
+        m.warn = null; m.nav = m.home; m.navLabel = 'SEA'; m.objective = `Dam breached: get out to sea · ${(Math.max(0, hdist(p.pos, m.home) - 1500) / 1000).toFixed(1)} km`;
+        if (hdist(p.pos, m.home) < 1500) missionEnd(m, true, m.scr ? `Away, after radar caught you ${m.scr === 1 ? 'once' : m.scr + ' times'}.` : 'Away, and radar never saw you.');
         return;
       }
       const high = over > 150 && !(al > -1200 && al < 600);   // the last pull up over the crest is under the radar's own feet
@@ -3084,6 +3088,7 @@ function parseRoute(text) {
 // The river gorge's middle line from the sea to its head, a point every 200 m going north: found by looking for the lowest
 // ground near where the last point was, because the terrain's warp moves it off the formula that cut it.
 let gorgeCache = null;
+const DAM_RUN = 11000;
 function gorgeLine() {
   if (gorgeCache) return gorgeCache;
   const P = []; let last = 1250, span = 800;
