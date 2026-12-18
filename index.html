@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec p · flare feedback</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec q · smarter bandits</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -3457,9 +3457,10 @@ function lowGround(e, out, threat) {
 // Radio calls about what the enemy is doing. They never talk over a more important message or each other.
 function chatter() {}   // enemy radio calls used to be shown; the owner did not want to be told what the bandits are doing
 
-// Each enemy pilot is in one of a few moods. attack: hunt the player. break: hard turns and reversals with the
-// player behind. valley: dive for low ground and run along it. zoom: trade speed for height. extend: open the
-// range after a pass, then come back. Every mood but attack runs out and leads back to attack: nobody leaves the fight.
+// Each enemy pilot is in one of a few moods. attack: hunt the player. break: defend with the player behind, by turning
+// into him, slowing so he flies past, reversing when he does, or going up and over (`ai.def`). valley: dive for low
+// ground and run along it. extend: open the range after a pass, then come back. Every mood but attack runs out and
+// leads back to attack: nobody leaves the fight.
 const _t1 = new V3(), _t2 = new V3(), _t3 = new V3();
 // Point an aircraft along `dir` the way the enemy pilots do, but level the wings when it is nearly there.
 function flyDir(ac, dir, maxPull = 0.7) {
@@ -3519,7 +3520,20 @@ function aiUpdate(e, dt) {
   ai.clearT = threatened ? 0 : (ai.clearT || 0) + dt;
   if (ai.state === 'valley' && ai.clearT > 2.5 && !ai.evader) ai.stateT = 0;
   // Break into the attacker, the side he is on, which is what forces him to overshoot.
-  const breakSide = () => { const sd = _t1.set(1, 0, 0).applyQuaternion(e.quat).dot(toP); return Math.abs(sd) > 0.08 ? Math.sign(sd) : Math.random() < 0.5 ? -1 : 1; };
+  const sd = _t1.set(1, 0, 0).applyQuaternion(e.quat).dot(toP), ahead = fwd.dot(toP);
+  const closing = _t1.copy(e.vel).sub(p.vel).dot(toP);   // how fast the gap is shrinking, whoever is doing it
+  const breakSide = () => Math.abs(sd) > 0.08 ? Math.sign(sd) : Math.random() < 0.5 ? -1 : 1;
+  const agl0 = e.pos.y - groundAt(e.pos.x, e.pos.z);
+  // Pick a way of defending. The aim of each is not to get away but to end up behind the attacker. A poor pilot
+  // sometimes breaks the wrong way, which is the easy kill a player should get now and then.
+  const defend = () => {
+    const r = Math.random(), wrong = Math.random() < (1 - ai.skill) * 0.35 ? -1 : 1;
+    ai.state = 'break'; ai.stateT = 6 + Math.random() * 3; ai.side = breakSide() * wrong; ai.revT = 0; ai.def = 'turn';
+    ai.chop = Math.random() < ai.skill;   // whether he thinks to slow down and let a fast attacker fly past
+    if (r < 0.12) { ai.state = 'valley'; ai.stateT = 5 + Math.random() * 3; }
+    else if (r < 0.5 && e.speed > e.spec.vStall * 2.7) { ai.def = 'up'; ai.defT = 2 + Math.random(); }
+    else if (r < 0.5 && e.speed < e.spec.vStall * 2.2 && agl0 > 1300) { ai.state = 'split'; ai.stateT = 2.6; }
+  };
   // An evader never hunts: whenever he would go back to attacking he picks another way of staying out of the sights.
   if (ai.evader && ai.state === 'attack') {
     const r = Math.random(), high = e.pos.y - groundAt(e.pos.x, e.pos.z) > 1200;
@@ -3529,25 +3543,27 @@ function aiUpdate(e, dt) {
     else { ai.state = 'break'; ai.stateT = 4 + Math.random() * 3; ai.side = Math.random() < 0.5 ? -1 : 1; ai.flipT = 2 + Math.random() * 1.5; }
   }
   if (ai.state === 'attack') {
-    if (ai.threatT > (panic ? 0.15 : 0.5)) {
-      const r = Math.random(), high = e.pos.y - groundAt(e.pos.x, e.pos.z) > 1200;
+    // Better pilots notice someone behind them sooner.
+    if (ai.threatT > (panic ? 0.15 : 0.2 + (1 - ai.skill) * 0.8)) {
+      const r = Math.random(), high = agl0 > 1200;
       // Display-team tricks for pilots who have them: a corkscrew that is hard to track, or rolling over and pulling through.
-      if (ai.tricks && !panic && r < 0.4) { ai.state = 'barrel'; ai.stateT = 3.5 + Math.random() * 2; }
-      else if (ai.tricks && !panic && r < 0.6 && high) { ai.state = 'split'; ai.stateT = 2.6; }
-      else if (r < 0.2) { ai.state = 'valley'; ai.stateT = 5 + Math.random() * 3; }
-      else if (r < 0.4 && e.speed > p.speed + 15) { ai.state = 'zoom'; ai.stateT = 3; }
-      else { ai.state = 'break'; ai.stateT = 5 + Math.random() * 3; ai.side = breakSide(); ai.flipT = 3 + Math.random() * 2; }
+      if (ai.tricks && !panic && r < 0.3) { ai.state = 'barrel'; ai.stateT = 3.5 + Math.random() * 2; }
+      else if (ai.tricks && !panic && r < 0.45 && high) { ai.state = 'split'; ai.stateT = 2.6; }
+      else defend();
     }
     if (panic && ai.freezeT < -4 && Math.random() < dt * 0.25) ai.freezeT = 1 + Math.random() * 1.5;
   } else if (ai.stateT <= 0) {
     // Turning has not shaken him off, so try something else: reverse, or now and then a short dash through low ground.
-    if (ai.state === 'break' && threatened) { if (Math.random() < 0.7) { ai.side = -ai.side; ai.stateT = 3; } else { ai.state = 'valley'; ai.stateT = 5 + Math.random() * 3; } }
+    if (ai.state === 'break' && threatened) defend();
     else ai.state = 'attack';
   }
+  // The defence has worked the moment the attacker is in front of the wing line, or has been off him for a second:
+  // straight back to hunting, which from here means turning in behind him.
+  if (ai.state === 'break' && !e.inbound && !ai.evader && (ahead > 0.15 || ai.clearT > 1)) ai.state = 'attack';
   // A missile on the way: stop hunting and break, come out of afterburner so the flares look hotter than the
   // engine, and pump them out once the pilot has noticed it. Better pilots notice sooner.
   if (e.inbound) {
-    if (ai.state === 'attack' || ai.state === 'extend' || ai.state === 'zoom') { ai.state = 'break'; ai.stateT = 4; ai.side = Math.random() < 0.5 ? -1 : 1; ai.flipT = 9; }
+    if (ai.state === 'attack' || ai.state === 'extend') { ai.state = 'break'; ai.stateT = 4; ai.side = Math.random() < 0.5 ? -1 : 1; ai.def = 'turn'; }
     c.throttle = Math.min(c.throttle, 1);
     ai.seenT += dt; c.flare = ai.seenT > 1.3 - ai.skill && e.inbound.p.distanceToSquared(e.pos) < 1800 * 1800;
   } else ai.seenT = 0;
@@ -3562,6 +3578,7 @@ function aiUpdate(e, dt) {
     // bandit left to fire for the whole pass shot one down from full health in two seconds.
     if (ai.passT > (ai.press ? 10 : 5) || dist < (ai.press ? 130 : 220) || (p.isPlayer && (ai.shotT || 0) > BOMBER_BURST)) { ai.passT = 0; ai.shotT = 0; ai.state = 'extend'; ai.stateT = ai.press ? 2.5 + Math.random() * 1.5 : 8 + Math.random() * 6; }
   }
+  ai.wasAhead = ahead > 0;
   const low = ai.state === 'valley';
 
   const hNow = groundAt(e.pos.x, e.pos.z);
@@ -3582,19 +3599,31 @@ function aiUpdate(e, dt) {
     lowGround(e, dir, threatened ? toP : null);
     dir.y = clamp((Math.max(hNow, h2) + (panic ? 75 : 120) - e.pos.y) / 500, -0.45, 0.35);
   } else if (ai.state === 'break') {
-    if ((ai.flipT -= dt) <= 0) { ai.side = -ai.side; ai.flipT = 2 + Math.random() * 2; }
-    dir.set(e.vel.x, 0, e.vel.z).normalize(); dir.addScaledVector(_d.set(-dir.z, 0, dir.x), ai.side * 3).normalize(); dir.y = ai.jink.y * 0.5;
+    // Turn hard into the attacker. When he slides across to the outside of the turn he has overshot: roll back the
+    // other way after a moment's reaction, which is what puts a defender behind his attacker.
+    if (!e.inbound) {
+      ai.revT = sd * ai.side < -0.2 && dist < 1000 ? (ai.revT || 0) + dt : 0;
+      if (ai.revT > 0.15 + (1 - ai.skill) * 0.7) { ai.side = -ai.side; ai.revT = 0; }
+    }
+    const fast = e.speed > e.spec.vStall * 2.4, up = ai.def === 'up' && (ai.defT -= dt) > 0 && e.speed > e.spec.vStall * 1.9;
+    dir.set(e.vel.x, 0, e.vel.z).normalize(); dir.addScaledVector(_d.set(-dir.z, 0, dir.x), ai.side * (up ? 1.2 : 3)).normalize();
+    // Up and over with speed in hand (the attacker has to follow or fly underneath); otherwise a little nose-up when
+    // fast to tighten the turn and nose-down when slow to keep it going.
+    dir.y = up ? 1.5 : fast ? 0.3 : -0.3;
+    // An attacker close behind is made to fly past: throttle back and air brake, so that he has to see it and slow
+    // down too or end up in front. Not from further back, where slowing down only makes an easier target, and not
+    // with him right on the tail, where it only gets both of them a collision.
+    if (ai.chop && !up && !e.inbound && dist > 170 && (dist < 550 || (closing > 25 && dist < 800)) && e.speed > e.spec.vStall * 1.7) { c.throttle = 0.1; c.brake = 1; }
   } else if (ai.state === 'barrel') {
     const ph = ai.stateT * 2.6;
     dir.copy(e.vel).normalize(); _t1.set(-dir.z, 0, dir.x).normalize();
     dir.addScaledVector(_t1, Math.cos(ph) * 0.9); dir.y += Math.sin(ph) * 0.9;
   } else if (ai.state === 'split') {
     dir.set(e.vel.x, 0, e.vel.z).normalize(); dir.y = -2.2;
-  } else if (ai.state === 'zoom') {
-    dir.set(fwd.x, 0, fwd.z).normalize(); dir.y = 0.9;
   } else if (ai.state === 'extend') {
     dir.set(-toP.x, 0, -toP.z).normalize(); dir.y = 0.15;
-  } else if (dist < 200) {
+  } else if (dist < 200 && (closing > 15 || pNose < -0.3)) {
+    // About to collide, or nose to nose: get out of the way. Sitting close behind someone is not a reason to turn away.
     dir.copy(toP).multiplyScalar(-1); dir.y += 0.6;
     // After a close pass an energy fighter keeps going and comes back with speed; a turn fighter hauls straight round.
     if (ai.boomer) { ai.state = 'extend'; ai.stateT = 2 + Math.random() * 1.2; }
@@ -3604,17 +3633,29 @@ function aiUpdate(e, dt) {
     if (ai.jinkT <= 0) {
       ai.jinkT = 0.8 + Math.random() * 1.2;
       ai.jink.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
-      ai.noise.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar((panic ? 0.22 : 0.05) * (1.2 - ai.skill));
+      ai.noise.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar((panic ? 0.22 : 0.035) * (1.2 - ai.skill));
     }
-    if (dist < 1600) aimPoint(e, p, dir).sub(e.pos);
+    // His idea of where the target is going runs a fraction of a second behind the truth. Against someone flying
+    // straight that costs nothing; against a hard turn or a reversal his shots go where the target was heading
+    // before, and it takes him a moment to catch up. That is what makes manoeuvring worth it without him missing on purpose.
+    if (ai.tvOf !== p) { ai.tvOf = p; (ai.tv || (ai.tv = new V3())).copy(p.vel); }
+    ai.tv.lerp(p.vel, Math.min(1, dt / (0.15 + (1 - ai.skill) * 0.6)));
+    if (dist < 1600) {
+      const bs = e.spec.gun.speed; let tf = dist / bs;
+      for (let i = 0; i < 2; i++) { dir.copy(ai.tv).sub(e.vel).multiplyScalar(tf).add(p.pos); dir.y += 0.5 * GRAV * tf * tf; tf = dir.distanceTo(e.pos) / bs; }
+      dir.sub(e.pos);
+    }
     else {
       // Far out, wingmen come in from either side instead of in a queue.
       dir.copy(p.pos).sub(e.pos);
       if (dist > 2200 && enemies.length > 1) dir.addScaledVector(_d.set(-toP.z, 0, toP.x), ai.side * 800);
     }
     dir.normalize().add(ai.noise);
-    const closing = _d.copy(e.vel).sub(p.vel).dot(toP);
-    if (dist < 450 && closing > 25) { c.throttle = 0.3; c.brake = 1; }
+    // Slowing down so as not to fly past the target. A weaker pilot leaves it late and overshoots.
+    if (dist < 200 + 300 * ai.skill && closing > 25 + (1 - ai.skill) * 40) { c.throttle = 0.3; c.brake = 1; }
+    // The target went from in front to behind at close range: now and then he loses sight of it and flies on for a
+    // second or two before he finds it again.
+    if (ai.wasAhead && ahead < 0 && dist < 600 && Math.random() < (1.1 - ai.skill) * 0.6) ai.freezeT = 0.8 + Math.random() * 1.2;
     if (dist < 900 && pNose > 0.5 && fwd.dot(toP) > 0.95) talk('Bandit on your six!');
     // Missile shot: hold the nose on the player for a while inside missile range. Panic fires early and off-target.
     if (e.msl > 0 && e.mslCd <= 0 && dist > 700 && dist < 3200 && fwd.dot(toP) > (panic ? 0.9 : 0.975)) {
@@ -3649,9 +3690,15 @@ function aiUpdate(e, dt) {
   // A steady pilot waits for a clean shot inside gun range. A panicking one hoses rounds from too far and too wide.
   // A bomber is a big, steady target: bandits open fire on it from further out and hold the burst longer.
   const big = !!p.spec.engines, range = panic ? 1100 : big ? 900 : 700, cone = panic ? 0.11 : (big ? 0.06 : 0.03) + (1 - ai.skill) * 0.03;
-  ai.burst -= dt;
-  if (attacking && dist < range && off < cone && ai.burst <= 0) ai.burst = panic || big ? 1.2 : 0.6;
-  c.fire = attacking && ai.burst > 0 && dist < range * 1.15;
+  // He fires in bursts: the sight has to sit on the target for a moment first, and after each burst he takes a
+  // breath and re-aims. Now and then a weaker pilot opens up early from too far out (`ai.early`).
+  const wasFiring = ai.burst > 0;
+  ai.burst -= dt; ai.gapT = (ai.gapT || 0) - dt;
+  if (wasFiring && ai.burst <= 0) { ai.gapT = panic || big ? 0.2 : 0.5 + Math.random() * (1.7 - ai.skill); ai.early = Math.random() < (1 - ai.skill) * 0.5; }
+  const lax = ai.early && !big && !panic ? 1.6 : 1;
+  ai.settleT = attacking && dist < range * lax && off < cone * lax ? (ai.settleT || 0) + dt : 0;
+  if (ai.burst <= 0 && ai.gapT <= 0 && ai.settleT > (panic || big || lax > 1 ? 0 : 0.1 + (1 - ai.skill) * 0.4)) ai.burst = panic || big ? 1.2 : 0.4 + Math.random() * 0.5;
+  c.fire = attacking && ai.burst > 0 && dist < range * lax * 1.15;
   if (big && c.fire) ai.shotT = (ai.shotT || 0) + dt;
   // A pilot told to keep his speed down (a night patrol, which a bomber flat out can leave behind).
   if (ai.vmax && e.speed > ai.vmax - 10) { c.throttle = clamp(0.6 + (ai.vmax - e.speed) * 0.06, 0.05, c.throttle); c.brake = e.speed > ai.vmax + 15 ? 1 : 0; }
@@ -3979,7 +4026,7 @@ function nearAirfield(ac) { return Math.abs(ac.pos.x - AIRFIELD.x) < 400 && Math
 function simulate(dt) {
   game.time += dt;
   const all = [player, ...enemies, ...friends];
-  if (player.alive) readInput(dt);
+  if (player.alive) { if (game.testPilot) game.testPilot(dt); else readInput(dt); }   // testPilot: scripted tests fly the player through it
   for (const e of enemies) if (e.alive) aiUpdate(e, dt);
   for (const f of friends) if (f.alive && f.auto) f.auto(f, dt);
 
@@ -4442,7 +4489,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Test hooks: lets the sim be stepped without rendering.
-window.sim = { STORE, flareP: (v) => { FLARE_PLAYER = v; }, gorgeLine, props, bombs, dropBomb, loadRoute, THREE, kill, particles, TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, CARRIER, depots, depotHit, setNight, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
+window.sim = { flyDir, aimPoint, aiUpdate, newAI, STORE, flareP: (v) => { FLARE_PLAYER = v; }, gorgeLine, props, bombs, dropBomb, loadRoute, THREE, kill, particles, TUNE, sound, scene, renderer, AIRFIELD, toggleGear, missiles, flares, tune: (kp, ki, lead = PITCH_LEAD) => { PITCH_KP = kp; PITCH_KI = ki; PITCH_LEAD = lead; }, advYaw: (v, rollAoa = ROLL_AOA) => { ADV_YAW = v; ROLL_AOA = rollAoa; }, brakeBal: (v) => { BRAKE_BAL = v; }, aoa: (gain, margin) => { AOA_GAIN = gain; AOA_MARGIN = margin; for (const id in PLANES) PLANES[id].alphaLim = PLANES[id].alphaStall - margin; }, PLANES, choose, player, enemies, game, CARRIER, depots, depotHit, setNight, simulate, groundAt, resetGame, spawnWave, keys, friends, MISSIONS, startMission, progress, gun: (a, pull, boost) => { GUN_ASSIST = a; GUN_PULL = pull; GUN_BOOST = boost; } };
 </script>
 </body>
 </html>
