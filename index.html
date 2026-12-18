@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec k · metres</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec l · reshaped models</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -776,11 +776,11 @@ function makeModel(spec, enemy) {
     }
   } else if (spec.id === 'hawk') {
     const wt = [0.26, 0.08], tt = [0.09, 0.05], wy = -0.35;
-    body([[-6.0, 0.03, 0.03, -0.1], [-5.4, 0.2, 0.22, -0.08], [-4.2, 0.42, 0.5, 0], [-3, 0.5, 0.66, 0.08, 2.4], [-1.5, 0.55, 0.72, 0.1, 2.6], [0.5, 0.6, 0.7, 0.08, 2.6], [2.5, 0.52, 0.6, 0.08, 2.4], [4.4, 0.36, 0.42, 0.12], [5.6, 0.28, 0.3, 0.14]]);
+    body([[-5.8, 0.04, 0.04, -0.22], [-5.4, 0.2, 0.22, -0.18], [-4.4, 0.4, 0.5, -0.06], [-3, 0.5, 0.7, 0.06, 2.4], [-1.5, 0.56, 0.78, 0.12, 2.6], [0.5, 0.6, 0.7, 0.08, 2.6], [2.5, 0.52, 0.6, 0.08, 2.4], [4.4, 0.36, 0.42, 0.12], [5.6, 0.28, 0.3, 0.14]]);
     add(tube(0.24, 0.28, 0.5), dark, 0, 0.14, 5.75);       // jet pipe
-    add(tube(0.015, 0.025, 0.7, 6), metal, 0, -0.1, -6.3);  // pitot
+    add(tube(0.015, 0.025, 0.7, 6), metal, 0, -0.22, -6.1);  // pitot
     // Long tandem canopy: the instructor's seat is raised behind the student's, so the hood keeps climbing aft.
-    canopy([[-4.1, 0.08, 0.02, 0.5], [-3.6, 0.3, 0.36, 0.5, 2.6], [-2.8, 0.38, 0.5, 0.62, 2.4], [-1.6, 0.4, 0.56, 0.7, 2.4], [-0.6, 0.36, 0.44, 0.7, 2.4], [0.3, 0.14, 0.08, 0.68]], [-3.6, -2.2, -0.6]);
+    canopy([[-4.3, 0.08, 0.02, 0.42], [-3.7, 0.32, 0.42, 0.5, 2.6], [-2.8, 0.4, 0.6, 0.62, 2.4], [-1.6, 0.42, 0.68, 0.74, 2.4], [-0.6, 0.38, 0.52, 0.78, 2.4], [0.4, 0.14, 0.08, 0.8]], [-3.6, -2.2, -0.6]);
     pair([[0.55, -1.0], [4.7, 0.9], [4.7, 1.8], [4.5, 1.79], [4.5, 1.34], [2.9, 1.28], [2.9, 1.73], [2.7, 1.73], [2.7, 1.18], [0.9, 1.11], [0.9, 1.66], [0.55, 1.65]], wy, wt);   // notched for flap and aileron
     hinge([[0.93, 1.11], [2.67, 1.18], [2.67, 1.73], [0.93, 1.66]], wy, wt, { flap: 0.7 });
     hinge([[2.93, 1.28], [4.47, 1.34], [4.47, 1.79], [2.93, 1.73]], wy, wt, { roll: 0.35 });
@@ -981,22 +981,31 @@ function makeModel(spec, enemy) {
     prop.add(disc); grp.add(prop);
     grp.userData.prop = prop; grp.userData.propDisc = disc;
   } else if (spec.id === 'harrier') {
-    const wt = [0.24, 0.08], tt = [0.09, 0.05], wy = 0.7;
-    body([[-7.0, 0.03, 0.03, -0.2], [-6.2, 0.25, 0.28, -0.15], [-4.8, 0.5, 0.6, 0], [-3, 0.62, 0.8, 0.1, 2.4], [-1, 0.7, 0.85, 0.1, 2.6], [1.5, 0.68, 0.8, 0.1, 2.6], [3.5, 0.5, 0.6, 0.15, 2.4], [5.5, 0.28, 0.35, 0.25], [7.0, 0.08, 0.1, 0.35]]);
-    canopy([[-5.2, 0.1, 0.02, 0.5], [-4.6, 0.32, 0.4, 0.52, 2.6], [-3.6, 0.36, 0.5, 0.6, 2.4], [-2.9, 0.3, 0.36, 0.62, 2.4], [-2.3, 0.12, 0.06, 0.62]], [-4.6, -3.3]);
-    pair([[0.6, -0.6], [3.85, 1.6], [3.85, 2.9], [3.6, 2.88], [3.6, 2.45], [2.2, 2.35], [2.2, 2.78], [0.6, 2.65]], wy, wt);
-    hinge([[2.2, 2.35], [3.6, 2.45], [3.6, 2.88], [2.2, 2.78]], wy, wt, { roll: 0.35 });
-    hinge([[0.3, 5.0], [2.1, 6.0], [2.1, 6.6], [0.3, 6.3]], 0.4, tt, { elev: 0.4 });
-    fin([[3.9, 0.6], [6.1, 3.0], [6.4, 3.0], [6.2, 0.6]]);
-    rudder([[6.2, 0.6], [6.4, 3.0], [6.9, 3.0], [6.75, 0.6]]);
+    const wt = [0.24, 0.08], tt = [0.09, 0.05], wy = 0.98, ah = 0.21;
+    // Stubby and humped: a deep body round the one big engine, the wing set on top and drooping steeply to the tips,
+    // the tailplane drooping too. The droop is most of what makes it look like a Harrier.
+    body([[-7.0, 0.03, 0.03, -0.25], [-6.2, 0.24, 0.26, -0.2], [-4.8, 0.5, 0.62, -0.02], [-3, 0.66, 0.9, 0.1, 2.4], [-1, 0.78, 0.98, 0.12, 2.6], [1.5, 0.74, 0.92, 0.14, 2.6], [3.5, 0.5, 0.62, 0.3, 2.4], [5.5, 0.26, 0.34, 0.42], [7.2, 0.07, 0.09, 0.5]]);
+    canopy([[-5.3, 0.1, 0.02, 0.5], [-4.7, 0.34, 0.44, 0.55, 2.6], [-3.7, 0.4, 0.6, 0.66, 2.4], [-2.9, 0.34, 0.42, 0.76, 2.4], [-2.2, 0.12, 0.06, 0.86]], [-4.7, -3.4]);
+    // A drooping panel: the pieces hang in a group tilted about the root, and a moving surface keeps its own hinge inside it.
+    const droop = (pts, x0, y, t, ang, mix) => { for (const mir of [false, true]) {
+      const sd = mir ? -1 : 1, g = new THREE.Group(); g.position.set(sd * x0, y, 0); g.rotation.z = -sd * ang; grp.add(g);
+      if (!mix) { g.add(new THREE.Mesh(wingGeo(pts, mir, t).translate(-sd * x0, 0, 0), wingM)); continue; }
+      const zh = (pts[0][1] + pts[1][1]) / 2, h = new THREE.Group(); h.position.set(0, 0, zh); h.add(new THREE.Mesh(wingGeo(pts, mir, t).translate(-sd * x0, 0, -zh), wingM)); g.add(h); moving.push({ g: h, side: sd, ...mix });
+    } };
+    droop([[0.5, -0.6], [3.85, 1.6], [3.85, 2.9], [3.6, 2.88], [3.6, 2.45], [2.2, 2.35], [2.2, 2.78], [0.5, 2.65]], 0.5, wy, wt, ah);
+    droop([[2.2, 2.35], [3.6, 2.45], [3.6, 2.88], [2.2, 2.78]], 0.5, wy, wt, ah, { roll: 0.35 });
+    droop([[0.25, 5.0], [2.1, 6.0], [2.1, 6.6], [0.25, 6.3]], 0.25, 0.5, tt, 0.26, { elev: 0.4 });
+    fin([[3.6, 0.7], [6.1, 3.2], [6.4, 3.2], [6.2, 0.7]]);
+    rudder([[6.2, 0.7], [6.4, 3.2], [6.95, 3.2], [6.8, 0.7]]);
+    fin([[4.6, 0.1], [6.0, 0.15], [5.6, -0.45], [5.0, -0.45]], 0, 0.06);   // ventral fin
     for (const sx of [-1, 1]) {
-      body([[-2.9, 0.36, 0.62, 0.05, 3], [-1.6, 0.44, 0.7, 0.05, 3], [0.2, 0.3, 0.5, 0.05, 3]], sx * 0.85, 10);   // the big half-round intakes
-      add(new THREE.CircleGeometry(1, 12), hole, sx * 0.85, 0.05, -2.91).scale.set(0.33, 0.58, 1);
-      add(tube(0.1, 0.12, 1.6, 8), skin.under, sx * 3.45, wy - 0.25, 2.5);   // outrigger wheel fairings
+      body([[-3.0, 0.46, 0.8, 0.08, 3], [-1.6, 0.52, 0.86, 0.08, 3], [0.6, 0.3, 0.55, 0.08, 3]], sx * 0.95, 10);   // the big half-round intakes
+      add(new THREE.CircleGeometry(1, 12), hole, sx * 0.95, 0.08, -3.01).scale.set(0.42, 0.74, 1);
+      add(tube(0.1, 0.12, 1.6, 8), skin.under, sx * 3.38, wy - 0.25 - 2.95 * Math.sin(ah), 2.5);   // outrigger wheel fairings
       add(tube(0.16, 0.16, 2.6, 8), skin.under, sx * 0.4, -0.85, 0.6);       // gun pods
       // Four swivelling nozzles, two each side. Each is a short pipe on a pivot that `updateCamera` turns with `ac.sweep`.
       for (const z of [-0.5, 1.7]) {
-        const g = new THREE.Group(); g.position.set(sx * 0.98, -0.25, z);
+        const g = new THREE.Group(); g.position.set(sx * 1.12, -0.3, z);
         const pipe = new THREE.Mesh(tube(0.27, 0.3, 0.7, 10), dark); pipe.position.z = 0.35; g.add(pipe);
         const gl = new THREE.Mesh(new THREE.CircleGeometry(0.24, 10), new THREE.MeshBasicMaterial({ color: 0xffa040, side: THREE.DoubleSide })); gl.position.z = 0.71; g.add(gl); glows.push(gl);
         grp.add(g); nozzles.push(g);
@@ -1089,8 +1098,9 @@ function makeModel(spec, enemy) {
     grp.userData.props = props;
   } else if (spec.id === 'vulcan') {
     const wt = [1.5, 0.15], wy = -0.3, te = (x) => 9.0 - (x - 1.4) * (1.5 / 15.5);
-    body([[-15, 0.05, 0.05, -0.6], [-13.5, 0.9, 0.9, -0.3], [-11, 1.4, 1.5, 0], [-6, 1.45, 1.5, 0], [4, 1.4, 1.4, 0], [10, 1.0, 1.0, 0.1], [15, 0.3, 0.4, 0.3]], 0, 16);
-    canopy([[-11.9, 0.3, 0.02, 1.15], [-11.2, 0.62, 0.5, 1.15, 2.6], [-10.2, 0.62, 0.45, 1.2, 2.6], [-9.6, 0.3, 0.05, 1.25]], [-11.2, -10.2]);
+    body([[-15.2, 0.05, 0.05, -0.55], [-14.5, 0.75, 0.8, -0.4], [-13, 1.25, 1.35, -0.15], [-11, 1.48, 1.62, 0.05], [-6, 1.5, 1.6, 0.05], [4, 1.4, 1.45, 0], [10, 1.05, 1.1, 0.1], [13.5, 0.75, 0.8, 0.25], [15.4, 0.6, 0.65, 0.3], [16.2, 0.12, 0.15, 0.3]], 0, 16);
+    add(tube(0.05, 0.06, 1.6, 6), metal, 0, -0.5, -15.9);   // refuelling probe
+    canopy([[-12.3, 0.3, 0.02, 1.2], [-11.5, 0.7, 0.62, 1.3, 2.6], [-10.2, 0.7, 0.58, 1.42, 2.6], [-9.4, 0.3, 0.05, 1.5]], [-11.5, -10.2]);
     // One great triangle of a wing with a kinked leading edge, the trailing edge cut into four elevons.
     pair([[1.4, -9], [5, -6.5], [16.9, 5.5], [16.9, 7.5], [16.5, te(16.5)], [16.5, te(16.5) - 1.35], [3.0, te(3.0) - 1.35], [3.0, te(3.0)], [1.4, 9.0]], wy, wt);
     hinge([[9.5, te(9.5) - 1.35], [16.5, te(16.5) - 1.35], [16.5, te(16.5)], [9.5, te(9.5)]], wy, wt, { roll: 0.3, elev: 0.2 });
@@ -1169,29 +1179,38 @@ function makeModel(spec, enemy) {
     prop.add(disc); grp.add(prop);
     grp.userData.prop = prop; grp.userData.propDisc = disc;
   } else if (spec.id === 'tornado') {
-    const wt = [0.26, 0.08], tt = [0.12, 0.08], gt = [0.3, 0.26], [px, py, pz] = spec.sweep.pivot, te = (x) => 1.3 + (x - 2.2) * 0.2126;
-    // A short, deep, slab-sided body with the wing on its shoulders and one very tall fin.
-    body([[-8.35, 0.03, 0.03, -0.12], [-7.6, 0.28, 0.3, -0.06], [-6.3, 0.5, 0.56, 0.02, 2.4], [-5, 0.65, 0.76, 0.1, 2.6], [-3.2, 0.8, 0.9, 0.12, 3], [-1, 1.0, 0.95, 0.1, 4], [2, 1.1, 0.95, 0.1, 4], [5, 1.05, 0.9, 0.1, 4], [6.7, 0.98, 0.78, 0.12, 3.5]]);
-    add(tube(0.018, 0.03, 0.8, 6), metal, 0, -0.12, -8.7);   // pitot
-    canopy([[-6.2, 0.08, 0.02, 0.55], [-5.6, 0.34, 0.4, 0.62, 2.6], [-4.6, 0.42, 0.56, 0.75, 2.4], [-3.5, 0.44, 0.58, 0.85, 2.4], [-2.6, 0.38, 0.4, 0.9, 2.4], [-1.8, 0.15, 0.08, 0.92]], [-5.6, -4.1, -2.6]);
-    pair([[1.0, -2.7], [2.5, -1.0], [2.5, 1.7], [1.0, 1.7]], py - 0.02, gt);   // fixed shoulders the wings pivot in
+    const wt = [0.26, 0.08], tt = [0.14, 0.08], gt = [0.3, 0.26], [px, py, pz] = spec.sweep.pivot, te = (x) => 1.3 + (x - 2.2) * 0.2126;
+    // A short, deep box of a body that keeps its depth right to the jet pipes, a small drooped nose, a tall bubble
+    // hood for two, and a fin nearly as tall as the body is deep twice over. Seen from the side it is mostly fin.
+    body([[-8.35, 0.03, 0.03, -0.3], [-7.9, 0.2, 0.2, -0.27], [-7.0, 0.42, 0.46, -0.15, 2.2], [-6.0, 0.58, 0.7, -0.04, 2.6], [-5.0, 0.68, 0.86, 0.0, 3], [-3.5, 0.8, 0.98, 0.05, 3.5], [-1.5, 0.95, 1.03, 0.05, 5], [2, 1.05, 1.03, 0.05, 6], [5, 1.05, 1.0, 0.07, 6], [6.6, 1.0, 0.92, 0.1, 5], [7.0, 0.95, 0.84, 0.12, 4]]);
+    add(tube(0.018, 0.03, 0.8, 6), metal, 0, -0.3, -8.7);   // pitot
+    canopy([[-6.5, 0.08, 0.02, 0.5], [-5.9, 0.36, 0.42, 0.6, 2.6], [-5.0, 0.46, 0.68, 0.72, 2.4], [-3.9, 0.48, 0.72, 0.84, 2.4], [-2.9, 0.44, 0.56, 0.94, 2.4], [-1.9, 0.2, 0.1, 1.02]], [-5.9, -4.4, -2.9]);
+    pair([[1.0, -3.3], [2.55, -0.9], [2.55, 1.7], [1.0, 1.7]], py - 0.02, gt);   // fixed shoulders the wings pivot in
     const panel = [[2.2, -1.0], [6.95, 1.21], [6.95, te(6.95)], [6.3, te(6.3)], [6.3, te(6.3) - 0.5], [2.9, te(2.9) - 0.5], [2.9, te(2.9)], [2.2, te(2.2)]];
     const flapP = [[2.93, te(2.93) - 0.5], [6.27, te(6.27) - 0.5], [6.27, te(6.27)], [2.93, te(2.93)]], zh = (flapP[0][1] + flapP[1][1]) / 2;
+    const tankM = flat(spec.colors[1]);
     for (const mir of [false, true]) {
       const sd = mir ? -1 : 1, g = new THREE.Group(); g.position.set(sd * px, py, pz);
       g.add(new THREE.Mesh(wingGeo(panel, mir, wt).translate(-sd * px, 0, -pz), wingM));
       const fg = new THREE.Group(); fg.position.set(0, 0, zh - pz); fg.add(new THREE.Mesh(wingGeo(flapP, mir, wt).translate(-sd * px, 0, -zh), wingM)); g.add(fg);
-      grp.add(g); swing.push({ g, side: sd }); moving.push({ g: fg, side: sd, flap: 0.7 });
+      // The big drop tank under each wing hangs on a pylon that swivels to stay pointing forward as the wing sweeps.
+      const keep = new THREE.Group(); keep.position.set(sd * 1.75, 0, 0.75);
+      keep.add(new THREE.Mesh(loftGeo([[-2.7, 0.02, 0.02, -1.05], [-2.0, 0.26, 0.26, -1.05], [-0.8, 0.36, 0.36, -1.05], [1.0, 0.36, 0.36, -1.05], [2.2, 0.2, 0.2, -1.05], [2.7, 0.02, 0.02, -1.05]], L, 10), tankM));
+      const pyl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.62, 1.8), tankM); pyl.position.set(0, -0.38, 0); keep.add(pyl); g.add(keep);
+      grp.add(g); swing.push({ g, side: sd, keep }); moving.push({ g: fg, side: sd, flap: 0.7 });
     }
     // No ailerons: the big tailplanes do both pitch and roll.
-    hinge([[1.05, 5.2], [3.4, 7.4], [3.4, 8.0], [1.05, 7.7]], 0.1, tt, { elev: 0.4, roll: 0.25 });
-    fin([[2.4, 1.0], [4.2, 1.05], [6.5, 3.9], [7.7, 3.9], [7.66, 3.5], [7.1, 3.5], [7.1, 1.2], [7.58, 1.2], [7.5, 1.0]], 0, 0.16);
-    rudder([[7.1, 1.2], [7.1, 3.5], [7.66, 3.5], [7.58, 1.2]], 0, 0.14);
+    hinge([[1.0, 4.7], [3.4, 7.3], [3.4, 8.1], [1.0, 7.7]], -0.05, tt, { elev: 0.4, roll: 0.25 });
+    fin([[0.9, 1.0], [2.3, 1.12], [5.9, 4.4], [7.8, 4.4], [7.76, 3.95], [7.15, 3.95], [7.15, 1.25], [7.72, 1.25], [7.55, 1.0]], 0, 0.18);
+    rudder([[7.15, 1.25], [7.15, 3.95], [7.76, 3.95], [7.72, 1.25]], 0, 0.15);
+    add(tube(0.1, 0.1, 1.5, 8), frame, 0, 4.36, 6.75); add(cone(0.1, 0.4), frame, 0, 4.36, 5.8);   // warning-receiver fairing along the fin top
+    add(new THREE.BoxGeometry(0.34, 0.3, 0.9), metal, 0, 1.2, 2.5); add(new THREE.PlaneGeometry(0.28, 0.24), hole, 0, 1.2, 2.04);   // cooling intake at the fin root
     for (const sx of [-1, 1]) {
-      body([[-3.0, 0.3, 0.5, 0.3, 6], [-2, 0.42, 0.56, 0.3, 5], [0, 0.32, 0.5, 0.3, 4], [1.6, 0.1, 0.3, 0.3, 4]], sx * 1.22, 10);   // box intakes high on the sides
-      add(new THREE.PlaneGeometry(0.56, 0.94), hole, sx * 1.24, 0.3, -3.02);
-      add(tube(0.42, 0.48, 0.9), dark, sx * 0.5, 0.12, 7.1);
-      glow(0.4, sx * 0.5, 0.12, 7.56);
+      // Box intakes high on the sides, the top lip well ahead of the bottom one.
+      body([[-3.7, 0.34, 0.06, 0.86, 6], [-3.0, 0.34, 0.56, 0.36, 6], [-1, 0.36, 0.58, 0.36, 6], [1.5, 0.3, 0.55, 0.36, 5], [4, 0.12, 0.4, 0.36, 4]], sx * 1.25, 10);
+      const lip = add(new THREE.PlaneGeometry(0.62, 1.2), hole, sx * 1.26, 0.38, -3.33); lip.rotation.x = -0.6;
+      add(tube(0.44, 0.5, 0.9), dark, sx * 0.5, 0.12, 7.25);
+      glow(0.42, sx * 0.5, 0.12, 7.71);
       add(new THREE.BoxGeometry(0.1, 0.3, 1.6), metal, sx * 1.9, py - 0.3, 0.3);   // shoulder pylons
     }
   } else if (spec.id === 'tomcat') {
@@ -4020,7 +4039,7 @@ function updateCamera(dt) {
       if (mv.tucked) mv.g.visible = ease > 0.01;   // a split flap lies hidden under the wing until it is lowered
       else mv.g.rotation.x = (mv.flap || 0) * ease - (mv.roll || 0) * (mv.side || 0) * ac.stick.roll + (mv.elev || 0) * clamp(ac.elev / 0.5 - 0.5 * ac.stick.pitch, -1, 1);   // part stick, so a push shows as clearly as a pull
     }
-    if (ud.swing) for (const sg of ud.swing) sg.g.rotation.y = -sg.side * ac.spec.sweep.angle * smoothstep(0, 1, ac.sweep);   // eased at both ends, like a heavy part on a screw jack
+    if (ud.swing) for (const sg of ud.swing) { sg.g.rotation.y = -sg.side * ac.spec.sweep.angle * smoothstep(0, 1, ac.sweep); if (sg.keep) sg.keep.rotation.y = -sg.g.rotation.y; }   // eased at both ends, like a heavy part on a screw jack
     if (ud.floats) { ac.floatDn = clamp((ac.floatDn || 0) + (groundAt(ac.pos.x, ac.pos.z) <= 0.5 && ac.pos.y < 150 ? dt : -dt) / 2.5, 0, 1); for (const fl of ud.floats) fl.g.rotation.z = -fl.side * 1.5 * smoothstep(0, 1, ac.floatDn); }
     if (ud.nozzles.length) for (const nz of ud.nozzles) nz.rotation.x = ac.spec.vtol.angle * ac.sweep;
     ac.mesh.userData.stores.forEach((st, i) => { st.visible = i < ac.msl; });
