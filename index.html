@@ -41,7 +41,7 @@
 <canvas id="hud"></canvas>
 <div id="start"><div class="box">
   <h1>DOGFIGHT PROTOTYPE</h1>
-  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec r · smaller gun ring</div>
+  <div style="opacity:.55;font-size:11px;margin:-6px 0 8px">build 18 Dec s · bandits turn and fight</div>
   <div id="tabs"><button data-tab="arcade" class="on">Arcade</button><button data-tab="free">Free play</button><button data-tab="missions">Missions</button><button data-tab="settings">Settings</button></div>
   <div id="arcade">
     <p style="color:#7dff9a">Endless waves. Pick an aircraft to fly. N returns here.</p>
@@ -3512,7 +3512,7 @@ function aiUpdate(e, dt) {
   const panic = 1 - e.hp / e.spec.hp > ai.nerve;
   if (panic) ai.panicked = true;
   const pf = p.fwd(_d), pNose = pf.dot(toP);   // −1 when the player's nose is right on this aircraft
-  const threatened = p.alive && dist < 1300 && pNose < -0.93 && fwd.dot(toP) < 0.3;
+  const threatened = p.alive && dist < 1000 && pNose < -0.93 && fwd.dot(toP) < 0.3;
   ai.threatT = threatened ? ai.threatT + dt : Math.max(0, ai.threatT - dt * 0.5);
   ai.stateT -= dt; ai.freezeT -= dt;
   // Evading is only ever temporary. Once nobody has been pointing at him for a couple of seconds a pilot who dived
@@ -3523,14 +3523,15 @@ function aiUpdate(e, dt) {
   const sd = _t1.set(1, 0, 0).applyQuaternion(e.quat).dot(toP), ahead = fwd.dot(toP);
   const closing = _t1.copy(e.vel).sub(p.vel).dot(toP);   // how fast the gap is shrinking, whoever is doing it
   const breakSide = () => Math.abs(sd) > 0.08 ? Math.sign(sd) : Math.random() < 0.5 ? -1 : 1;
-  const agl0 = e.pos.y - groundAt(e.pos.x, e.pos.z);
+  const agl0 = e.pos.y - groundAt(e.pos.x, e.pos.z), big0 = !!p.spec.engines;
   // Pick a way of defending. The aim of each is not to get away but to end up behind the attacker. A poor pilot
   // sometimes breaks the wrong way, which is the easy kill a player should get now and then.
   const defend = () => {
     const r = Math.random(), wrong = Math.random() < (1 - ai.skill) * 0.35 ? -1 : 1;
-    ai.state = 'break'; ai.stateT = 6 + Math.random() * 3; ai.side = breakSide() * wrong; ai.revT = 0; ai.def = 'turn';
+    ai.state = 'break'; ai.stateT = 3 + Math.random() * 2; ai.side = breakSide() * wrong; ai.revT = 0; ai.def = 'turn';
     ai.chop = Math.random() < ai.skill;   // whether he thinks to slow down and let a fast attacker fly past
-    if (r < 0.12) { ai.state = 'valley'; ai.stateT = 5 + Math.random() * 3; }
+    // Only a rattled pilot dives for the valley now: the owner found chasing a runner slow and dull.
+    if (panic && r < 0.2) { ai.state = 'valley'; ai.stateT = 4 + Math.random() * 2; }
     else if (r < 0.5 && e.speed > e.spec.vStall * 2.7) { ai.def = 'up'; ai.defT = 2 + Math.random(); }
     else if (r < 0.5 && e.speed < e.spec.vStall * 2.2 && agl0 > 1300) { ai.state = 'split'; ai.stateT = 2.6; }
   };
@@ -3544,7 +3545,8 @@ function aiUpdate(e, dt) {
   }
   if (ai.state === 'attack') {
     // Better pilots notice someone behind them sooner.
-    if (ai.threatT > (panic ? 0.15 : 0.2 + (1 - ai.skill) * 0.8)) {
+    ai.commitT = (ai.commitT || 0) - dt;
+    if (ai.commitT <= 0 && ai.threatT > (panic ? 0.15 : 0.2 + (1 - ai.skill) * 0.8)) {
       const r = Math.random(), high = agl0 > 1200;
       // Display-team tricks for pilots who have them: a corkscrew that is hard to track, or rolling over and pulling through.
       if (ai.tricks && !panic && r < 0.3) { ai.state = 'barrel'; ai.stateT = 3.5 + Math.random() * 2; }
@@ -3554,12 +3556,14 @@ function aiUpdate(e, dt) {
     if (panic && ai.freezeT < -4 && Math.random() < dt * 0.25) ai.freezeT = 1 + Math.random() * 1.5;
   } else if (ai.stateT <= 0) {
     // Turning has not shaken him off, so try something else: reverse, or now and then a short dash through low ground.
-    if (ai.state === 'break' && threatened) defend();
-    else ai.state = 'attack';
+    // A defensive move that has not shaken the attacker is not repeated: he commits to hauling his nose round onto
+    // him and fighting, and will not go defensive again for a few seconds. A fight of turns, not a chase.
+    ai.state = 'attack'; ai.commitT = 4 + Math.random() * 3; ai.threatT = 0;
   }
+  if (ai.state === 'extend' && threatened && !big0) { ai.state = 'attack'; ai.commitT = 4 + Math.random() * 3; ai.threatT = 0; }
   // The defence has worked the moment the attacker is in front of the wing line, or has been off him for a second:
   // straight back to hunting, which from here means turning in behind him.
-  if (ai.state === 'break' && !e.inbound && !ai.evader && (ahead > 0.15 || ai.clearT > 1)) ai.state = 'attack';
+  if (ai.state === 'break' && !e.inbound && !ai.evader && (ahead > 0.15 || ai.clearT > 1)) { ai.state = 'attack'; ai.commitT = 3; ai.threatT = 0; }
   // A missile on the way: stop hunting and break, come out of afterburner so the flares look hotter than the
   // engine, and pump them out once the pilot has noticed it. Better pilots notice sooner.
   if (e.inbound) {
@@ -3626,7 +3630,8 @@ function aiUpdate(e, dt) {
     // About to collide, or nose to nose: get out of the way. Sitting close behind someone is not a reason to turn away.
     dir.copy(toP).multiplyScalar(-1); dir.y += 0.6;
     // After a close pass an energy fighter keeps going and comes back with speed; a turn fighter hauls straight round.
-    if (ai.boomer) { ai.state = 'extend'; ai.stateT = 2 + Math.random() * 1.2; }
+    // Only after his own pass at a target in front of him: with the attacker behind, running straight on is just being chased.
+    if (ai.boomer && ahead > 0) { ai.state = 'extend'; ai.stateT = 2 + Math.random() * 1.2; }
   } else {
     attacking = true;
     ai.jinkT -= dt;
@@ -3653,6 +3658,8 @@ function aiUpdate(e, dt) {
     dir.normalize().add(ai.noise);
     // Slowing down so as not to fly past the target. A weaker pilot leaves it late and overshoots.
     if (dist < 200 + 300 * ai.skill && closing > 25 + (1 - ai.skill) * 40) { c.throttle = 0.3; c.brake = 1; }
+    // Turning to fight with the attacker close behind: slow down in the turn so that he slides out in front.
+    if (ai.commitT > 0 && ai.chop && ahead < 0 && dist > 170 && dist < 550 && e.speed > e.spec.vStall * 1.7) { c.throttle = 0.1; c.brake = 1; }
     // The target went from in front to behind at close range: now and then he loses sight of it and flies on for a
     // second or two before he finds it again.
     if (ai.wasAhead && ahead < 0 && dist < 600 && Math.random() < (1.1 - ai.skill) * 0.6) ai.freezeT = 0.8 + Math.random() * 1.2;
@@ -3683,7 +3690,7 @@ function aiUpdate(e, dt) {
     roll = clamp(rollErr * 2.5, -1, 1);
     pitch = clamp(off * 4, 0, 1) * Math.max(0, Math.cos(rollErr)) ** 2;
   }
-  const maxPull = clearance < floor || ai.state !== 'attack' || panic ? 1 : ai.skill;
+  const maxPull = clearance < floor || ai.state !== 'attack' || panic || ai.commitT > 0 ? 1 : ai.skill;
   pitch = Math.min(pitch, maxPull, (e.spec.alphaLim + 0.04 - e.alpha) * 12);   // stay just short of the stall
   c.pitch = clamp(pitch, -1, 1); c.roll = roll; c.yaw = yaw;
 
